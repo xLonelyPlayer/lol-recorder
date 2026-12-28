@@ -7,7 +7,7 @@ All endpoints answer with status 200: current summoner, gameflow session, champi
 - **Only the 20 newest matches are available.** The list ignores `begIndex` and `endIndex`, for `current-summoner` and for a `puuid`, up to a range of 0 to 199. The older v3 path does not accept the request. On this account, 20 matches reach back to 2026-12-06.
 - A list entry contains one participant, the account's own player. The detail at `/lol-match-history/v1/games/<gameId>` contains all ten, with the same statistics fields.
 - `participantIdentities[].player.puuid` exists in both.
-- A remake is expected as `gameEndedInEarlySurrender: true` in the player's statistics. None of the 20 matches is a remake, so this is not confirmed.
+- A remake has `gameEndedInEarlySurrender: true` in the player's statistics, confirmed with a real one. `win` is false and `endOfGameResult` is still `GameComplete`. The match was in the list within a few minutes.
 - Queue names are in Portuguese, for example "Ranqueada Solo/Duo". Champions have a language-independent `alias`.
 - In champion select, `gameData.gameId` is 0.
 - During a game, the session phase is `InProgress` and `gameData.gameId` is set. **After the game the old ID stays**, even in the lobby and in matchmaking. So the ID counts only in the phases `GameStart`, `InProgress` and `Reconnect`.
@@ -30,6 +30,14 @@ All endpoints answer with status 200: current summoner, gameflow session, champi
 - **Forced stop:** OBS was ended by force about 20 s into a recording. The file kept 20.0 s of it. The MP4 has one fragment per second, and only the last one is cut. The file plays and seeks in Chromium (about 50 ms per seek).
 - After the forced stop, OBS started again in 1.1 s with no dialog and no `.sentinel` folder. The app still removes such files before a start, in case a later OBS version writes them.
 - After `StopRecord`, the file stays locked for a moment while OBS finishes it.
+
+### Recording of a ranked match (2026-12-28, 120 s, approved by Augusto)
+
+- Window Capture shows the game at 1920x1080 through Vanguard, including the loading screen. Overlays drawn inside the game, such as Overwolf apps, are recorded too.
+- Game sound is recorded from about 10 s, when the game itself starts to make sound, until the window closes. Typical level is -35 to -45 dB with the current in-game volume settings.
+- OBS skipped 3 of 7,372 rendered frames and 0 output frames, at about 1% CPU. The game log shows frame times mostly between 5 and 7.5 ms while recording.
+- The match ended after 72 s of game time because of a remake, so the recording is shorter than the planned 5 minutes. The first full game (plan Task 11) covers long recordings.
+- When the game window closes, the picture is black until the recording stops.
 
 ## 3. R icon
 
