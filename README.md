@@ -1,0 +1,55 @@
+# LoL recorder
+
+Records every League of Legends game on this PC and marks your fights in the video. No Overwolf, no ads, nothing leaves the PC.
+
+- Starts OBS when the League client opens, records each game from start to end, and closes OBS after the client closes.
+- Marks your kills, deaths and assists, epic monsters of either team, and turrets and inhibitors you helped to destroy.
+- Shows games, videos and marks at <http://127.0.0.1:4747>.
+- Deletes the oldest videos above 300 GB. Games that you keep with the button are never deleted.
+
+It reads only the two local APIs that Riot provides: the live game API and the League client API. It never touches the game's memory and shows nothing in the game.
+
+## Setup
+
+Needs Windows, Node 24 or newer, and an NVIDIA graphics card.
+
+1. Download `OBS-Studio-33.0.3-Windows-x64.zip` from the [OBS releases](https://github.com/obsproject/obs-studio/releases/tag/33.0.3) and extract it to `vendor/obs`, so that `vendor/obs/bin/64bit/obs64.exe` exists. This OBS is separate from any other OBS on the PC. The recorder writes its settings before each start.
+2. Set League to borderless or windowed mode. Exclusive fullscreen gives a black picture.
+3. Start it: `npm start`
+
+To start it at each sign-in, without a window:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1
+```
+
+Add `-Remove` to undo that.
+
+## Settings
+
+The first start creates `config.json`. Add only what you want to change, then start the recorder again. All settings and their defaults are in [src/data/defaults.ts](src/data/defaults.ts). Example:
+
+```json
+{
+  "obsPassword": "keep the generated value",
+  "dataDir": "F:\\games",
+  "cleanupLimitBytes": 500000000000,
+  "fight": { "beforeMs": 20000 }
+}
+```
+
+Marks are calculated from the stored events each time, so changing `fight` also changes old games.
+
+## Files
+
+`dataDir` is `E:\lol-recorder` by default.
+
+| Path | Content |
+|---|---|
+| `games/<start time>/video-1.mp4` | The recording. More parts exist if OBS stopped during the game or you reconnected. |
+| `games/<start time>/game.json` | Events, scores and the link between game time and video time |
+| `log.txt` | What the recorder did, and every problem |
+
+## Development
+
+`npm test` runs the tests, `npm run check` checks the types. There is no build step and there are no runtime packages. Logic is in `src/calc` as pure functions, everything that touches the outside is in `src/io`.
