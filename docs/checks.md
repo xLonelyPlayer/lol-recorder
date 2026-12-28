@@ -42,3 +42,18 @@ All endpoints answer with status 200: current summoner, gameflow session, champi
 ## 3. R icon
 
 Skipped by Augusto on 2026-12-28. Milestone 4 waits for this check. Until then `rIcon` and `iconReady` are `null`.
+
+## First full game with the finished app (2026-12-28)
+
+A ranked game of 26 minutes, recorded from start to end by `npm start`'s program while Outplayed was still open.
+
+- One recording, one part, 1563 s, 2.38 GB. No warnings, nothing unknown in the log.
+- Marks equal the match result: 5 kills, 5 deaths, 4 assists. Also 4 dragons, 3 grubs, Herald and 1 turret.
+- Marks are on time. A kill marked at 1055.6 s is on screen at 1056.2 s or earlier. A death marked at 614.3 s is on screen between 614.6 s and 614.8 s.
+- Game clock and video clock never drifted by more than 24 ms from one poll to the next. The longest time between two polls was 1.1 s.
+- The video has sound, and jumping in it takes 20 to 40 ms in the browser.
+- Video and match became one row through the game ID, within about 95 s after the game.
+- The live score counted 210 CS, the match result 219. The page shows the match result once it is there.
+- Overlays of Overwolf apps are part of the video.
+
+Still open: OBS closing 30 s after the League client, and the start with Windows.
