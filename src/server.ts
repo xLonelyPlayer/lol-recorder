@@ -6,9 +6,9 @@ import { pipeline } from 'node:stream/promises'
 import { calculateBookmarks, partLength } from './calc/bookmarks.ts'
 import { parseRange } from './calc/range.ts'
 import { isRecordId, videoName } from './calc/record.ts'
-import { toRow } from './calc/rows.ts'
 import type { Settings } from './data/defaults.ts'
 import type { GameRecord } from './data/types.ts'
+import { readRows } from './history.ts'
 import type { Store } from './io/store.ts'
 import type { Status } from './recorder.ts'
 
@@ -70,18 +70,13 @@ export const createPageServer = ({ store, settings, status }: Deps): Server => {
   const findRecord = async (id: string): Promise<GameRecord | null> =>
     isRecordId(id) ? (await store.readRecords()).find(record => record.id === id) ?? null : null
 
-  const listGames = async () => {
-    const [records, videos] = await Promise.all([store.readRecords(), store.listVideos()])
-    const withVideo = new Set(videos.map(video => video.id))
-    return records.map(record => toRow(record, withVideo.has(record.id)))
-  }
-
   const describeGame = async (record: GameRecord) => {
-    const files = new Set((await store.listVideos()).filter(video => video.id === record.id).map(video => video.file))
+    const [rows, videos] = await Promise.all([readRows(store), store.listVideos()])
+    const files = new Set(videos.filter(video => video.id === record.id).map(video => video.file))
     const parts = record.parts
       .filter(({ part }) => files.has(videoName(part)))
       .map(({ part }) => ({ part, durationMs: partLength(record, part) }))
-    return { row: toRow(record, files.size > 0), parts, bookmarks: calculateBookmarks(record, settings) }
+    return { row: rows.find(row => row.recordId === record.id), parts, bookmarks: calculateBookmarks(record, settings) }
   }
 
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -111,7 +106,7 @@ export const createPageServer = ({ store, settings, status }: Deps): Server => {
     const pageFile = pageFiles.get(path)
     if (pageFile) return send(response, 200, await readFile(join(webFolder, pageFile[0])), pageFile[1])
     if (path === '/api/status') return sendJson(response, status())
-    if (path === '/api/games') return sendJson(response, await listGames())
+    if (path === '/api/games') return sendJson(response, await readRows(store))
     if (area === 'api' && second === 'games' && fourth === undefined) {
       const record = await findRecord(third)
       return record ? sendJson(response, await describeGame(record)) : send(response, 404, 'No such game')

@@ -31,7 +31,7 @@ const setUp = async (t: TestContext, changes: Partial<Settings> = {}) => {
     picture: async () => picture(world.brightness),
   }
   const create = () => createRecorder({
-    game: { read: async () => world.answer }, client: { isUp: async () => true, gameId: async () => world.gameId, get: async () => null },
+    game: { read: async () => world.answer }, client: { isUp: async () => true, gameId: async () => world.gameId, get: async () => null, getFile: async () => null },
     obs, store: { ...store, updateRecord: async (id, change) => { if (world.saveFails) throw new Error('ENOSPC: disk full'); return store.updateRecord(id, change) }, freeBytes: async () => { if (world.driveMissing) throw new Error('ENOENT: no such drive'); return world.freeBytes } }, settings, now: () => world.now,
   })
   const app = { recorder: create() }

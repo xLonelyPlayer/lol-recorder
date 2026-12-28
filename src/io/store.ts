@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { isRecordId, isVideoName } from '../calc/record.ts'
 import { withDefaults } from '../calc/settings.ts'
+import type { StoredMatch } from '../calc/history.ts'
 import { defaults, type Settings } from '../data/defaults.ts'
 import type { GameRecord } from '../data/types.ts'
 
@@ -18,6 +19,11 @@ export type Store = {
   listVideos(): Promise<readonly StoredVideo[]>
   deleteVideo(id: string, file: string): Promise<void>
   freeBytes(): Promise<number>
+  readMatches(): Promise<readonly StoredMatch[]>
+  saveMatch(gameId: number, stored: StoredMatch): Promise<void>
+  /** Names and pictures from the League client. Null when it is not there yet. */
+  readAsset(name: string): Promise<Buffer | null>
+  saveAsset(name: string, content: Uint8Array): Promise<void>
   log(message: string): Promise<void>
 }
 
@@ -37,7 +43,7 @@ const withRetry = async <T>(action: () => Promise<T>, attemptsLeft = 5): Promise
 }
 
 /** A crash can leave an old file or a new file, never half of one. */
-const replaceFile = async (path: string, content: string): Promise<void> => {
+const replaceFile = async (path: string, content: string | Uint8Array): Promise<void> => {
   await writeFile(`${path}.tmp`, content)
   await withRetry(() => rename(`${path}.tmp`, path))
 }
@@ -53,7 +59,11 @@ const listFolder = async (path: string): Promise<readonly string[]> => {
 
 export const createStore = (dataDir: string): Store => {
   const gamesDir = join(dataDir, 'games')
+  const matchesDir = join(dataDir, 'matches')
+  const assetsDir = join(dataDir, 'assets')
   const queues = new Map<string, Promise<unknown>>()
+  /** A match never changes, so each file is read once. */
+  const matchCache = new Map<string, StoredMatch>()
 
   const folder = (id: string): string => {
     if (!isRecordId(id)) throw new Error(`Not a record ID: ${id}`)
@@ -93,6 +103,18 @@ export const createStore = (dataDir: string): Store => {
     return perGame.flat()
   }
 
+  const readMatch = async (file: string): Promise<StoredMatch | null> => {
+    const cached = matchCache.get(file)
+    if (cached) return cached
+    try {
+      const stored = JSON.parse(await readFile(join(matchesDir, file), 'utf8')) as StoredMatch
+      matchCache.set(file, stored)
+      return stored
+    } catch {
+      return null
+    }
+  }
+
   return {
     folder,
     log,
@@ -111,6 +133,22 @@ export const createStore = (dataDir: string): Store => {
     deleteVideo: async (id, file) => {
       if (!isVideoName(file)) throw new Error(`Not a video of this app: ${file}`)
       await rm(join(folder(id), file))
+    },
+    readMatches: async () => {
+      const files = (await listFolder(matchesDir)).filter(file => /^\d+\.json$/.test(file)).toSorted()
+      return (await Promise.all(files.map(readMatch))).filter(stored => stored !== null)
+    },
+    saveMatch: async (gameId, stored) => {
+      await mkdir(matchesDir, { recursive: true })
+      await replaceFile(join(matchesDir, `${gameId}.json`), JSON.stringify(stored))
+    },
+    readAsset: name => readFile(join(assetsDir, name)).catch(error => {
+      if (errorCode(error) === 'ENOENT') return null
+      throw error
+    }),
+    saveAsset: async (name, content) => {
+      await mkdir(assetsDir, { recursive: true })
+      await replaceFile(join(assetsDir, name), content)
     },
     freeBytes: async () => {
       await mkdir(dataDir, { recursive: true })
