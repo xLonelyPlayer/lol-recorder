@@ -27,4 +27,10 @@ All endpoints answer with status 200: current summoner, gameflow session, champi
 - SHA-256 matches the release. All 88 program files have a valid signature. Smart App Control allows OBS.
 - First start: no wizard, no dialog, login after 5.7 s. Inputs are only `game-window` and `game-audio`. No microphone or desktop audio.
 - `taskkill` without `/F` closes OBS in about 0.5 s.
-- While OBS runs there is no `.sentinel` folder, so this build may not show the crash dialog at all. The forced stop will show it.
+- **Forced stop:** OBS was ended by force about 20 s into a recording. The file kept 20.0 s of it. The MP4 has one fragment per second, and only the last one is cut. The file plays and seeks in Chromium (about 50 ms per seek).
+- After the forced stop, OBS started again in 1.1 s with no dialog and no `.sentinel` folder. The app still removes such files before a start, in case a later OBS version writes them.
+- After `StopRecord`, the file stays locked for a moment while OBS finishes it.
+
+## 3. R icon
+
+Skipped by Augusto on 2026-12-28. Milestone 4 waits for this check. Until then `rIcon` and `iconReady` are `null`.
