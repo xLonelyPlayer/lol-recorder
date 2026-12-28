@@ -1,0 +1,132 @@
+import { createReadStream } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { calculateBookmarks, partLength } from './calc/bookmarks.ts'
+import { parseRange } from './calc/range.ts'
+import { isRecordId, videoName } from './calc/record.ts'
+import { toRow } from './calc/rows.ts'
+import type { Settings } from './data/defaults.ts'
+import type { GameRecord } from './data/types.ts'
+import type { Store } from './io/store.ts'
+import type { Status } from './recorder.ts'
+
+type Deps = { readonly store: Store; readonly settings: Settings; readonly status: () => Status }
+
+const webFolder = join(import.meta.dirname, '..', 'web')
+/** Only these files are served, so a path can never lead out of the folder. */
+const pageFiles: ReadonlyMap<string, readonly [file: string, type: string]> = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/style.css', ['style.css', 'text/css; charset=utf-8']],
+])
+const maxBodyBytes = 1000
+
+const send = (response: ServerResponse, status: number, body: string | Buffer, type = 'text/plain; charset=utf-8'): void => {
+  response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(body)
+}
+const sendJson = (response: ServerResponse, value: unknown): void => send(response, 200, JSON.stringify(value), 'application/json')
+
+/** Null when the body is too long or not JSON. The rest of a long body is read and dropped, so the answer still arrives. */
+const readJson = async (request: IncomingMessage): Promise<unknown> => {
+  let text = ''
+  let bytes = 0
+  for await (const chunk of request.setEncoding('utf8')) {
+    bytes += chunk.length
+    if (bytes <= maxBodyBytes) text += chunk
+  }
+  try {
+    return bytes <= maxBodyBytes ? JSON.parse(text) : null
+  } catch {
+    return null
+  }
+}
+
+const sendVideo = async (request: IncomingMessage, response: ServerResponse, path: string): Promise<void> => {
+  // The size is read each time, because the file grows while a game is being recorded.
+  const size = await stat(path).then(info => info.size, () => null)
+  if (size === null) return send(response, 404, 'No such video')
+  const range = parseRange(request.headers.range, size)
+  if (range === 'invalid') {
+    response.writeHead(416, { 'Content-Range': `bytes */${size}` }).end()
+    return
+  }
+  const { start, end } = range === 'whole' ? { start: 0, end: size - 1 } : range
+  response.writeHead(range === 'whole' ? 200 : 206, {
+    'Content-Type': 'video/mp4',
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-store',
+    'Content-Length': end - start + 1,
+    ...(range !== 'whole' && { 'Content-Range': `bytes ${start}-${end}/${size}` }),
+  })
+  if (size === 0) return void response.end()
+  // The player drops a request whenever the user jumps, so a broken connection is normal.
+  await pipeline(createReadStream(path, { start, end }), response).catch(() => undefined)
+}
+
+/** Page and data for the browser on this PC. The caller must listen on 127.0.0.1 only. */
+export const createPageServer = ({ store, settings, status }: Deps): Server => {
+  const findRecord = async (id: string): Promise<GameRecord | null> =>
+    isRecordId(id) ? (await store.readRecords()).find(record => record.id === id) ?? null : null
+
+  const listGames = async () => {
+    const [records, videos] = await Promise.all([store.readRecords(), store.listVideos()])
+    const withVideo = new Set(videos.map(video => video.id))
+    return records.map(record => toRow(record, withVideo.has(record.id)))
+  }
+
+  const describeGame = async (record: GameRecord) => {
+    const files = new Set((await store.listVideos()).filter(video => video.id === record.id).map(video => video.file))
+    const parts = record.parts
+      .filter(({ part }) => files.has(videoName(part)))
+      .map(({ part }) => ({ part, durationMs: partLength(record, part) }))
+    return { row: toRow(record, files.size > 0), parts, bookmarks: calculateBookmarks(record, settings) }
+  }
+
+  const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
+    response.setHeader('X-Content-Type-Options', 'nosniff')
+
+    // Another site can point its own name at 127.0.0.1. The Host header shows that name.
+    const { host, origin } = request.headers
+    const port = request.socket.localPort
+    if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return send(response, 403, 'Wrong host')
+
+    const path = (request.url ?? '/').split('?')[0]!
+    const [, area, second = '', third = '', fourth, ...rest] = path.split('/')
+
+    if (request.method === 'POST' && area === 'api' && second === 'games' && fourth === 'star' && rest.length === 0) {
+      if (origin !== `http://${host}`) return send(response, 403, 'Wrong origin')
+      const body = await readJson(request) as { readonly starred?: unknown } | null
+      const record = await findRecord(third)
+      if (!record) return send(response, 404, 'No such game')
+      const starred = body?.starred
+      if (typeof starred !== 'boolean') return send(response, 400, 'Expected {"starred": true} or {"starred": false}')
+      await store.updateRecord(record.id, stored => ({ ...stored, starred }))
+      return sendJson(response, { starred })
+    }
+    if (request.method !== 'GET') return send(response, 404, 'Not found')
+
+    const pageFile = pageFiles.get(path)
+    if (pageFile) return send(response, 200, await readFile(join(webFolder, pageFile[0])), pageFile[1])
+    if (path === '/api/status') return sendJson(response, status())
+    if (path === '/api/games') return sendJson(response, await listGames())
+    if (area === 'api' && second === 'games' && fourth === undefined) {
+      const record = await findRecord(third)
+      return record ? sendJson(response, await describeGame(record)) : send(response, 404, 'No such game')
+    }
+    if (area === 'video' && fourth === undefined && isRecordId(second) && /^\d+$/.test(third)) {
+      return sendVideo(request, response, join(store.folder(second), videoName(Number(third))))
+    }
+    send(response, 404, 'Not found')
+  }
+
+  return createServer((request, response) => {
+    answer(request, response).catch(async error => {
+      await store.log(`Page request failed: ${request.method} ${request.url}: ${error.message}`).catch(() => undefined)
+      if (response.headersSent) response.destroy()
+      else send(response, 500, 'Something went wrong, see log.txt')
+    })
+  })
+}

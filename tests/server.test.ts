@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { appendFile, writeFile } from 'node:fs/promises'
+import { request, type IncomingHttpHeaders } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { defaults } from '../src/data/defaults.ts'
+import { createStore } from '../src/io/store.ts'
+import { createPageServer } from '../src/server.ts'
+import { emptyRecord, temporaryFolder } from './helpers.ts'
+
+const { id } = emptyRecord
+type Options = { readonly method?: string; readonly headers?: Record<string, string>; readonly body?: string }
+type Answer = { readonly status: number; readonly headers: IncomingHttpHeaders; readonly body: Buffer }
+
+const setUp = async (t: TestContext) => {
+  const dataDir = await temporaryFolder(t)
+  const store = createStore(dataDir)
+  await store.createRecord({ ...emptyRecord, parts: [{ part: 1, durationMs: 60000 }, { part: 2, durationMs: 5000 }], clock: [{ part: 1, gameTimeSeconds: 40, videoMs: 40000 }],
+    events: [{ EventID: 1, EventName: 'ChampionKill', EventTime: 30, KillerName: 'Tester', VictimName: 'Ahri' }] })
+  const video = join(store.folder(id), 'video-1.mp4')
+  await writeFile(video, Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 256)))
+  const server = createPageServer({ store, settings: { ...defaults, dataDir, obsDir: '', obsPassword: 'secret' }, status: () => ({ phase: 'idle', warnings: ['a warning'] }) })
+  await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready))
+  t.after(() => { server.closeAllConnections(); server.close() })
+  const { port } = server.address() as AddressInfo
+  const ask = (path: string, { method = 'GET', headers = {}, body }: Options = {}): Promise<Answer> => new Promise((resolve, reject) => {
+    const outgoing = request({ host: '127.0.0.1', port, path, method, headers }, response => {
+      const chunks: Buffer[] = []
+      response.on('data', chunk => chunks.push(chunk))
+      response.on('end', () => resolve({ status: response.statusCode!, headers: response.headers, body: Buffer.concat(chunks) }))
+    })
+    outgoing.on('error', reject)
+    outgoing.end(body)
+  })
+  const json = async (path: string) => JSON.parse((await ask(path)).body.toString())
+  return { dataDir, store, video, ask, json, origin: `http://127.0.0.1:${port}` }
+}
+
+test('page files are served, nothing else', async t => {
+  const { ask } = await setUp(t)
+  for (const [path, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/style.css', 'text/css']] as const) {
+    const answer = await ask(path)
+    assert.equal(answer.status, 200, path)
+    assert.ok(answer.headers['content-type']?.startsWith(type), path)
+    assert.match(String(answer.headers['content-security-policy']), /default-src 'self'/)
+  }
+  for (const path of ['/config.json', '/../config.json', '/..%2fconfig.json', '/src/main.ts', '/x']) assert.equal((await ask(path)).status, 404, path)
+})
+
+test('status, list and one game', async t => {
+  const { json } = await setUp(t)
+  assert.deepEqual(await json('/api/status'), { phase: 'idle', warnings: ['a warning'] })
+  const rows = await json('/api/games')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].hasVideo, true)
+  const game = await json(`/api/games/${id}`)
+  assert.deepEqual(game.row, rows[0])
+  assert.deepEqual(game.parts, [{ part: 1, durationMs: 60000 }])
+  assert.deepEqual(game.bookmarks, [{ part: 1, startMs: 15000, endMs: 38000, tags: [{ kind: 'kill', label: 'Killed Ahri', atMs: 30000 }] }])
+})
+
+test('video: whole, range, impossible range, and a file that grows', async t => {
+  const { ask, video } = await setUp(t)
+  const whole = await ask(`/video/${id}/1`)
+  assert.equal(whole.status, 200)
+  assert.equal(whole.headers['content-type'], 'video/mp4')
+  assert.equal(whole.headers['accept-ranges'], 'bytes')
+  assert.equal(whole.body.length, 1000)
+  const part = await ask(`/video/${id}/1`, { headers: { Range: 'bytes=10-19' } })
+  assert.equal(part.status, 206)
+  assert.equal(part.headers['content-range'], 'bytes 10-19/1000')
+  assert.deepEqual([...part.body], [10, 11, 12, 13, 14, 15, 16, 17, 18, 19])
+  const impossible = await ask(`/video/${id}/1`, { headers: { Range: 'bytes=1000-' } })
+  assert.equal(impossible.status, 416)
+  assert.equal(impossible.headers['content-range'], 'bytes */1000')
+  await appendFile(video, 'more')
+  assert.equal((await ask(`/video/${id}/1`, { headers: { Range: 'bytes=1000-' } })).body.toString(), 'more')
+  assert.equal((await ask(`/video/${id}/2`)).status, 404)
+})
+
+test('other sites cannot read or change anything', async t => {
+  const { ask, store, origin } = await setUp(t)
+  assert.equal((await ask('/api/games', { headers: { Host: 'evil.test' } })).status, 403)
+  const star = { method: 'POST', body: '{"starred":true}' }
+  assert.equal((await ask(`/api/games/${id}/star`, star)).status, 403)
+  assert.equal((await ask(`/api/games/${id}/star`, { ...star, headers: { Origin: 'http://evil.test' } })).status, 403)
+  assert.equal((await store.readRecords())[0]!.starred, false)
+  assert.equal((await ask(`/api/games/${id}/star`, { ...star, headers: { Origin: origin } })).status, 200)
+})
+
+test('a star survives a restart of the app', async t => {
+  const { ask, json, dataDir, origin } = await setUp(t)
+  await ask(`/api/games/${id}/star`, { method: 'POST', body: '{"starred":true}', headers: { Origin: origin } })
+  assert.equal((await createStore(dataDir).readRecords())[0]!.starred, true)
+  assert.equal((await json('/api/games'))[0].starred, true)
+})
+
+test('wrong requests get a clear status', async t => {
+  const { ask, origin } = await setUp(t)
+  for (const bad of ['..%2f..%2fconfig', '2026-12-28', '2020-01-01T00-00-00']) {
+    assert.equal((await ask(`/api/games/${bad}`)).status, 404, bad)
+    assert.equal((await ask(`/video/${bad}/1`)).status, 404, bad)
+    assert.equal((await ask(`/api/games/${bad}/star`, { method: 'POST', body: '{"starred":true}', headers: { Origin: origin } })).status, 404, bad)
+  }
+  assert.equal((await ask(`/video/${id}/..%2fgame.json`)).status, 404)
+  for (const body of ['', '{', '{"starred":"yes"}', 'null', `{"starred":true,"x":"${'x'.repeat(5000)}"}`]) {
+    assert.equal((await ask(`/api/games/${id}/star`, { method: 'POST', body, headers: { Origin: origin } })).status, 400, body.slice(0, 30))
+  }
+  assert.equal((await ask('/api/games', { method: 'DELETE' })).status, 404)
+})

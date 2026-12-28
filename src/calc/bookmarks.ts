@@ -23,7 +23,7 @@ const nameTag = (event: GameEvent, isMe: (name: unknown) => boolean): TagName | 
 }
 
 /** Length of a video part. The clock helps when the app stopped before it saved the final length. */
-const partLength = (record: GameRecord, part: number): number => Math.max(
+export const partLength = (record: GameRecord, part: number): number => Math.max(
   0,
   ...record.parts.filter(video => video.part === part).map(video => video.durationMs),
   record.clock.findLast(sample => sample.part === part)?.videoMs ?? 0,
