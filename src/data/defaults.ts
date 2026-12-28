@@ -1,0 +1,33 @@
+type Range = { readonly beforeMs: number; readonly afterMs: number }
+
+export type Settings = {
+  readonly dataDir: string
+  readonly leagueDir: string
+  readonly obsDir: string
+  readonly obsPort: number
+  readonly obsPassword: string
+  readonly pagePort: number
+  readonly video: { readonly width: number; readonly height: number; readonly fps: number; readonly bitrateKbps: number }
+  readonly fight: Range
+  readonly ultimate: Range
+  readonly cleanupLimitBytes: number
+  readonly minFreeBytes: number
+  /** Position of the R icon in the game picture. Null until it has been measured, see docs/checks.md. */
+  readonly rIcon: { readonly x: number; readonly y: number; readonly size: number } | null
+  /** The icon counts as ready from these values on. Null turns ultimate bookmarks off. */
+  readonly iconReady: { readonly brightness: number; readonly saturation: number } | null
+}
+
+export const defaults: Omit<Settings, 'obsDir' | 'obsPassword'> = {
+  dataDir: 'E:\\lol-recorder',
+  leagueDir: 'C:\\Riot Games\\League of Legends',
+  obsPort: 4466,
+  pagePort: 4747,
+  video: { width: 1920, height: 1080, fps: 60, bitrateKbps: 12000 },
+  fight: { beforeMs: 15000, afterMs: 8000 },
+  ultimate: { beforeMs: 5000, afterMs: 10000 },
+  cleanupLimitBytes: 300e9,
+  minFreeBytes: 10e9,
+  rIcon: null,
+  iconReady: null,
+}
