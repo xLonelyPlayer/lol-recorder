@@ -170,9 +170,19 @@ const refreshStatus = async () => {
     if (phase !== lastPhase) await refreshGames()
     lastPhase = phase
   } catch {
-    $('status').textContent = 'The recorder is not running'
+    $('status').textContent = 'The recorder is not running. Start it from the Start menu.'
     $('status').dataset.phase = 'offline'
+    lastPhase = null
   }
+}
+
+$('stop').onclick = async () => {
+  const question = lastPhase === 'recording'
+    ? 'A game is being recorded. Stop now and keep the video up to this point?'
+    : 'Stop the recorder? Games are not recorded until you start it again.'
+  if (!confirm(question)) return
+  await fetchJson('/api/stop', { method: 'POST' })
+  $('status').textContent = 'Stopping'
 }
 
 window.onhashchange = showGame

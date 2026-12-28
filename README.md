@@ -16,16 +16,27 @@ Needs Windows, Node 24 or newer, and an NVIDIA graphics card.
 
 1. Download `OBS-Studio-33.0.3-Windows-x64.zip` from the [OBS releases](https://github.com/obsproject/obs-studio/releases/tag/33.0.3) and extract it to `vendor/obs`, so that `vendor/obs/bin/64bit/obs64.exe` exists. This OBS is separate from any other OBS on the PC. The recorder writes its settings before each start.
 2. Set League to borderless or windowed mode. Exclusive fullscreen gives a black picture.
-3. Start it: `npm start`
+3. Add the app to the Start menu:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\install-app.ps1
+   ```
+
 4. If Windows asks whether OBS may accept connections from networks, refuse. OBS opens its control port on every network address and has no setting for that. The recorder reaches it from this PC without any permission.
 
-To start it at each sign-in, without a window:
+## Use
+
+Open "LoL recorder" from the Start menu. It starts the recorder and opens its window. You can close the window: the recorder keeps running without one, and opening the app again brings the window back. "Stop recorder" in the window ends the recorder and its OBS.
+
+The window is Microsoft Edge without tabs and address bar, with a profile of its own, so nothing has to be installed. `npm start` runs the recorder in a terminal instead, and `Ctrl+C` stops it.
+
+To start the recorder at each sign-in, without a window:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1
 ```
 
-Add `-Remove` to undo that.
+Both scripts undo their work with `-Remove`.
 
 ## Settings
 
@@ -52,6 +63,7 @@ Marks are calculated from the stored events each time, so changing `fight` also 
 | `games/<start time>/game.json` | Events, scores and the link between game time and video time |
 | `matches/<game ID>.json` | Full result of each match with all ten players, as the League client sent it |
 | `assets/` | Champion names, queue names and champion icons from the League client |
+| `window/` | Size, position and cache of the app window |
 | `log.txt` | What the recorder did, and every problem |
 
 ## Development

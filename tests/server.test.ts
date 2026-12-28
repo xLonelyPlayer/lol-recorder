@@ -20,7 +20,8 @@ const setUp = async (t: TestContext) => {
     events: [{ EventID: 1, EventName: 'ChampionKill', EventTime: 30, KillerName: 'Tester', VictimName: 'Ahri' }] })
   const video = join(store.folder(id), 'video-1.mp4')
   await writeFile(video, Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 256)))
-  const server = createPageServer({ store, settings: { ...defaults, dataDir, obsDir: '', obsPassword: 'secret' }, status: () => ({ phase: 'idle', warnings: ['a warning'] }) })
+  const stops: string[] = []
+  const server = createPageServer({ stop: () => { stops.push('stop') }, store, settings: { ...defaults, dataDir, obsDir: '', obsPassword: 'secret' }, status: () => ({ phase: 'idle', warnings: ['a warning'] }) })
   await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready))
   t.after(() => { server.closeAllConnections(); server.close() })
   const { port } = server.address() as AddressInfo
@@ -34,12 +35,12 @@ const setUp = async (t: TestContext) => {
     outgoing.end(body)
   })
   const json = async (path: string) => JSON.parse((await ask(path)).body.toString())
-  return { dataDir, store, video, ask, json, origin: `http://127.0.0.1:${port}` }
+  return { dataDir, store, video, ask, json, stops, origin: `http://127.0.0.1:${port}` }
 }
 
 test('page files are served, nothing else', async t => {
   const { ask } = await setUp(t)
-  for (const [path, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/style.css', 'text/css']] as const) {
+  for (const [path, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/style.css', 'text/css'], ['/icon.ico', 'image/x-icon']] as const) {
     const answer = await ask(path)
     assert.equal(answer.status, 200, path)
     assert.ok(answer.headers['content-type']?.startsWith(type), path)
@@ -135,4 +136,14 @@ test('marks name the champion, not the player', async t => {
   await store.saveAsset('champion-summary.json', Buffer.from('[{"id":62,"alias":"MonkeyKing","name":"Wukong"}]'))
   await store.updateRecord(id, record => ({ ...record, playerChampions: { Ahri: 'MonkeyKing' } }))
   assert.equal((await json(`/api/games/${id}`)).bookmarks[0].tags[0].label, 'Killed Wukong')
+})
+
+test('only the page itself can stop the app', async t => {
+  const { ask, stops, origin } = await setUp(t)
+  assert.equal((await ask('/api/stop', { method: 'POST' })).status, 403)
+  assert.equal((await ask('/api/stop', { method: 'POST', headers: { Origin: 'http://evil.test' } })).status, 403)
+  assert.equal((await ask('/api/stop')).status, 404)
+  assert.deepEqual(stops, [])
+  assert.equal((await ask('/api/stop', { method: 'POST', headers: { Origin: origin } })).status, 200)
+  assert.deepEqual(stops, ['stop'])
 })

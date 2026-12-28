@@ -13,7 +13,7 @@ import { iconFile, readNames, readRows } from './history.ts'
 import type { Store } from './io/store.ts'
 import type { Status } from './recorder.ts'
 
-type Deps = { readonly store: Store; readonly settings: Settings; readonly status: () => Status }
+type Deps = { readonly store: Store; readonly settings: Settings; readonly status: () => Status; readonly stop: () => void }
 
 const webFolder = join(import.meta.dirname, '..', 'web')
 /** Only these files are served, so a path can never lead out of the folder. */
@@ -21,6 +21,7 @@ const pageFiles: ReadonlyMap<string, readonly [file: string, type: string]> = ne
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
+  ['/icon.ico', ['icon.ico', 'image/x-icon']],
 ])
 const maxBodyBytes = 1000
 
@@ -67,7 +68,7 @@ const sendVideo = async (request: IncomingMessage, response: ServerResponse, pat
 }
 
 /** Page and data for the browser on this PC. The caller must listen on 127.0.0.1 only. */
-export const createPageServer = ({ store, settings, status }: Deps): Server => {
+export const createPageServer = ({ store, settings, status, stop }: Deps): Server => {
   const findRecord = async (id: string): Promise<GameRecord | null> =>
     isRecordId(id) ? (await store.readRecords()).find(record => record.id === id) ?? null : null
 
@@ -81,7 +82,7 @@ export const createPageServer = ({ store, settings, status }: Deps): Server => {
   }
 
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
-    response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
+    response.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'")
     response.setHeader('X-Content-Type-Options', 'nosniff')
 
     // Another site can point its own name at 127.0.0.1. The Host header shows that name.
@@ -92,8 +93,13 @@ export const createPageServer = ({ store, settings, status }: Deps): Server => {
     const path = (request.url ?? '/').split('?')[0]!
     const [, area, second = '', third = '', fourth, ...rest] = path.split('/')
 
+    // Only the page itself may change something. Browsers add the Origin header to every POST.
+    if (request.method === 'POST' && origin !== `http://${host}`) return send(response, 403, 'Wrong origin')
+    if (request.method === 'POST' && path === '/api/stop') {
+      response.once('finish', stop)
+      return sendJson(response, { stopping: true })
+    }
     if (request.method === 'POST' && area === 'api' && second === 'games' && fourth === 'star' && rest.length === 0) {
-      if (origin !== `http://${host}`) return send(response, 403, 'Wrong origin')
       const body = await readJson(request) as { readonly starred?: unknown } | null
       const record = await findRecord(third)
       if (!record) return send(response, 404, 'No such game')

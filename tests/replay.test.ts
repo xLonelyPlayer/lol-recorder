@@ -263,3 +263,27 @@ test('a spectated game is not recorded', async t => {
   assert.deepEqual(await store.readRecords(), [])
   assert.deepEqual(world.started, [])
 })
+
+test('stopping the app during a game finishes the recording and closes OBS', async t => {
+  const { store, world, app, play } = await setUp(t)
+  await play(short)
+  await app.recorder.stop()
+  const [record] = await store.readRecords()
+  assert.equal(record!.finished, true)
+  assert.ok(record!.parts[0]!.durationMs > 180e3)
+  assert.equal(world.obs, 'down')
+})
+
+test('stopping the app closes OBS, also when OBS refuses to end the recording or nothing is recorded', async t => {
+  const { store, world, app, play, silence } = await setUp(t)
+  await play(short)
+  world.finishPartFails = 1
+  await app.recorder.stop()
+  assert.equal(world.obs, 'down')
+  assert.equal((await store.readRecords())[0]!.finished, true)
+  const idle = await setUp(t)
+  await idle.silence(3)
+  assert.equal(idle.world.obs, 'ready')
+  await idle.app.recorder.stop()
+  assert.equal(idle.world.obs, 'down')
+})

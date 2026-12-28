@@ -20,7 +20,12 @@ export type Deps = {
   readonly now: () => number
 }
 export type Status = { readonly phase: SessionState['phase']; readonly warnings: readonly string[] }
-export type Recorder = { tick(): Promise<void>; status(): Status }
+export type Recorder = {
+  tick(): Promise<void>
+  status(): Status
+  /** Ends a running recording and closes OBS. Must not run at the same time as a tick. */
+  stop(): Promise<void>
+}
 
 type Problem = 'tick' | 'command' | 'lowDisk' | 'blackPicture' | 'unknownAnswer' | 'cleanup'
 type Seen = { readonly now: number; readonly body: unknown; readonly gameAnswers: boolean; readonly recordable: boolean; readonly snapshot: Snapshot | null; readonly videoMs: number | null }
@@ -108,7 +113,7 @@ export const createRecorder = ({ game, client, obs, store, settings, now }: Deps
     await report('cleanup', overLimit ? `Videos use more than ${settings.cleanupLimitBytes / 1e9} GB. Remove some stars to make room.` : null)
   }
 
-  const finish = async ({ videoMs }: Seen): Promise<void> => {
+  const finish = async ({ videoMs }: Pick<Seen, 'videoMs'>): Promise<void> => {
     try {
       if (videoMs !== null) await obs.finishPart()
     } finally {
@@ -183,5 +188,13 @@ export const createRecorder = ({ game, client, obs, store, settings, now }: Deps
     if (state.phase === 'recording' && current) await follow(current, seen)
   })
 
-  return { tick, status: () => ({ phase: state.phase, warnings: [...problems.values()] }) }
+  const stop = async (): Promise<void> => {
+    await attempt('command', async () => {
+      const { state: obsState, videoMs } = await obs.status()
+      await finish({ videoMs: obsState === 'recording' ? videoMs : null })
+    })
+    await attempt('command', () => obs.stop())
+  }
+
+  return { tick, stop, status: () => ({ phase: state.phase, warnings: [...problems.values()] }) }
 }

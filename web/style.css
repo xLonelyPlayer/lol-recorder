@@ -20,11 +20,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 body { display: grid; grid-template: auto 1fr / 23rem minmax(0, 1fr); min-height: 100vh; }
 
-header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .25rem 2rem; padding: .75rem 1.5rem; background: var(--raised); }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .25rem 2rem; align-items: center; padding: .75rem 1.5rem; background: var(--raised); }
 #status::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .6em; border-radius: 50%; background: var(--line); }
 #status[data-phase="clientOpen"]::before { background: var(--help); }
 #status[data-phase="recording"]::before { background: var(--bad); }
+#status[data-phase="offline"] ~ #stop { visibility: hidden; }
 #warnings { color: var(--gold); }
+#stop { margin-left: auto; padding: 0 .75rem; border: 1px solid var(--line); border-radius: .25rem; }
+#stop:hover { border-color: var(--gold); }
 
 nav { padding: 1rem .75rem; }
 nav li { position: relative; }
