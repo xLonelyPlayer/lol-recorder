@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { gameIdsOf, isReadable, listRows, newMatchIds, parseNames, type Row } from './calc/history.ts'
+import { gameIdsOf, isReadable, listRows, newMatchIds, parseNames, type Names, type Row } from './calc/history.ts'
 import type { Client } from './io/client.ts'
 import type { Store } from './io/store.ts'
 
@@ -18,13 +18,15 @@ const queueFile = 'queues.json'
 
 export const iconFile = (championId: number): string => `champion-${championId}.png`
 
+export const readNames = async (store: Store): Promise<Names> => {
+  const readJson = async (name: string): Promise<unknown> => JSON.parse((await store.readAsset(name))?.toString() ?? 'null')
+  return parseNames(await readJson(championFile), await readJson(queueFile))
+}
+
 /** Everything the list of games shows. */
 export const readRows = async (store: Store): Promise<readonly Row[]> => {
-  const readJson = async (name: string): Promise<unknown> => JSON.parse((await store.readAsset(name))?.toString() ?? 'null')
-  const [matches, records, videos, champions, queues] = await Promise.all([
-    store.readMatches(), store.readRecords(), store.listVideos(), readJson(championFile), readJson(queueFile),
-  ])
-  return listRows(matches, records, parseNames(champions, queues), new Set(videos.map(video => video.id)))
+  const [matches, records, videos, names] = await Promise.all([store.readMatches(), store.readRecords(), store.listVideos(), readNames(store)])
+  return listRows(matches, records, names, new Set(videos.map(video => video.id)))
 }
 
 export const createHistory = ({ client, store, wait = sleep }: { readonly client: Client; readonly store: Store; readonly wait?: (ms: number) => Promise<unknown> }): History => {

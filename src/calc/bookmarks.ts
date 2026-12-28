@@ -9,12 +9,14 @@ export type BookmarkRules = Pick<Settings, 'fight' | 'ultimate' | 'iconReady'>
 
 type TagName = Pick<Tag, 'kind' | 'label'>
 
-const nameTag = (event: GameEvent, isMe: (name: unknown) => boolean): TagName | null => {
+const nameTag = (event: GameEvent, isMe: (name: unknown) => boolean, championOf: ReadonlyMap<string, string>): TagName | null => {
+  // Players who hide their name appear in events as their champion already.
+  const shown = (name: unknown): string => typeof name === 'string' ? championOf.get(name) ?? name : 'an unknown player'
   const isAssist = Array.isArray(event['Assisters']) && event['Assisters'].some(isMe)
   if (event.EventName === 'ChampionKill') {
-    if (isMe(event['KillerName'])) return { kind: 'kill', label: `Killed ${event['VictimName']}` }
-    if (isMe(event['VictimName'])) return { kind: 'death', label: `Died to ${event['KillerName']}` }
-    return isAssist ? { kind: 'assist', label: `Assist on ${event['VictimName']}` } : null
+    if (isMe(event['KillerName'])) return { kind: 'kill', label: `Killed ${shown(event['VictimName'])}` }
+    if (isMe(event['VictimName'])) return { kind: 'death', label: `Died to ${shown(event['KillerName'])}` }
+    return isAssist ? { kind: 'assist', label: `Assist on ${shown(event['VictimName'])}` } : null
   }
   const objective = objectiveTags.get(event.EventName)
   if (!objective || (objective.onlyWithMe && !isAssist && !isMe(event['KillerName']))) return null
@@ -35,11 +37,15 @@ const addToMerged = (merged: readonly Bookmark[], next: Bookmark): readonly Book
   return [...merged.slice(0, -1), { ...last, endMs: Math.max(last.endMs, next.endMs), tags: [...last.tags, ...next.tags] }]
 }
 
-export const calculateBookmarks = (record: GameRecord, rules: BookmarkRules): readonly Bookmark[] => {
+export const calculateBookmarks = (
+  record: GameRecord,
+  rules: BookmarkRules,
+  championOf: ReadonlyMap<string, string> = new Map(),
+): readonly Bookmark[] => {
   const isMe = (name: unknown): boolean => typeof name === 'string' && record.myNames.includes(name)
 
   const single = record.events.flatMap((event): readonly Bookmark[] => {
-    const tag = nameTag(event, isMe)
+    const tag = nameTag(event, isMe, championOf)
     const place = tag && locate(event.EventTime, record.clock)
     if (!tag || !place) return []
     const startMs = Math.max(0, place.videoMs - rules.fight.beforeMs)

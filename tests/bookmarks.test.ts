@@ -82,3 +82,12 @@ test('the saved ranked game gives every kill, death, assist and objective', () =
   assert.deepEqual(Object.fromEntries(Object.entries(counts).map(([kind, tags]) => [kind, tags!.length])),
     { kill: 8, death: 3, assist: 6, dragon: 4, grubs: 3, herald: 1, baron: 1, turret: 6, inhibitor: 3 })
 })
+
+test('labels show champions instead of player names', () => {
+  const champions = new Map([['Enemy1', 'Ahri'], ['Enemy2', 'Zed']])
+  const game = record([kill(30, 'Enemy1'), { EventTime: 80, KillerName: 'Enemy2', VictimName: 'Tester' }, { EventTime: 130, KillerName: 'x', VictimName: 'Enemy2', Assisters: ['Tester'] }, kill(180, 'constructor')])
+  assert.deepEqual(calculateBookmarks(game, rules, champions).flatMap(b => b.tags.map(t => t.label)), ['Killed Ahri', 'Died to Zed', 'Assist on Zed', 'Killed constructor'])
+})
+
+test('a kill without a name still has a readable label', () =>
+  assert.deepEqual(labels(record([{ EventTime: 30, KillerName: 'Tester' }, { EventTime: 80, VictimName: 'Tester' }])), ['Killed an unknown player', 'Died to an unknown player']))

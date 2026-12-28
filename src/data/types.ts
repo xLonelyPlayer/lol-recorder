@@ -29,6 +29,8 @@ export type GameRecord = {
   readonly gameMode: string
   readonly championAlias: string
   readonly myNames: readonly string[]
+  /** Player name to internal champion name, for all players. Missing in the first recordings. */
+  readonly playerChampions?: Readonly<Record<string, string>>
   readonly scores: Scores
   readonly gameTimeSeconds: number
   readonly starred: boolean

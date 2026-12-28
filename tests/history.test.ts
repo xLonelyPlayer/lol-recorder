@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { listRows, newMatchIds, parseNames, type StoredMatch } from '../src/calc/history.ts'
+import { championsByPlayer, listRows, newMatchIds, parseNames, type StoredMatch } from '../src/calc/history.ts'
 import { emptyRecord } from './helpers.ts'
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'))
@@ -107,4 +107,18 @@ test('newMatchIds skips known and unreadable entries', () => {
   assert.deepEqual(newMatchIds(page, new Set([5001, 5003])), [5000, 5002, 5004, 5005])
   assert.deepEqual(newMatchIds({ games: { games: [{ gameId: 1 }, null, { gameId: 'x' }, {}, { gameId: 0 }] } }, new Set()), [1])
   for (const bad of [null, {}, { games: null }, { games: { games: 'x' } }]) assert.deepEqual(newMatchIds(bad, new Set()), [])
+})
+
+test('champions of the players come from the recording, in the language of the client', () => {
+  const record = { ...emptyRecord, playerChampions: { Enemy: 'bard', Other: 'NewChampion' } }
+  assert.deepEqual([...championsByPlayer(record, [], names)], [['Enemy', 'Bardo'], ['Other', 'NewChampion']])
+})
+
+test('a recording without champions takes them from its match', () => {
+  const stored = { puuid: 'puuid-0', match: detail }
+  const champions = championsByPlayer({ ...emptyRecord, gameId: 5000 }, [match(1), stored], names)
+  assert.equal(champions.size, 10)
+  assert.equal(champions.get('Tester'), 'Taliyah')
+  assert.equal(championsByPlayer({ ...emptyRecord, gameId: 5000, playerChampions: {} }, [stored], names).size, 10)
+  assert.equal(championsByPlayer({ ...emptyRecord, gameId: 77 }, [stored], names).size, 0)
 })

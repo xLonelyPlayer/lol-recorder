@@ -6,6 +6,8 @@ export type Snapshot = {
   readonly myNames: readonly string[]
   /** Internal name such as "MonkeyKing". Empty if the API did not say. The shown name depends on the client language. */
   readonly championAlias: string
+  /** Player name to internal champion name, for all players. */
+  readonly playerChampions: Readonly<Record<string, string>>
   readonly alive: boolean
   readonly rLevel: number
   readonly scores: Scores
@@ -21,6 +23,8 @@ const text = (value: unknown): string => typeof value === 'string' ? value : ''
 
 const namesOf = (player: Fields): readonly string[] =>
   [...new Set([player['riotId'], player['riotIdGameName'], player['summonerName']].map(text).filter(name => name !== ''))]
+
+const aliasOf = (player: Fields): string => text(player['rawChampionName']).split('_').at(-1) ?? ''
 
 const isEvent = (value: unknown): value is GameEvent => {
   const event = fields(value)
@@ -41,13 +45,15 @@ export const parseSnapshot = (body: unknown): Snapshot | null => {
   const myNames = namesOf(active)
   if (isForeignGame(body) || myNames.length === 0 || typeof game['gameTime'] !== 'number') return null
 
-  const me = list(root['allPlayers']).map(fields).find(player => namesOf(player).some(name => myNames.includes(name))) ?? {}
+  const players = list(root['allPlayers']).map(fields)
+  const me = players.find(player => namesOf(player).some(name => myNames.includes(name))) ?? {}
   const scores = fields(me['scores'])
   return {
     gameTimeSeconds: game['gameTime'],
     gameMode: text(game['gameMode']),
     myNames,
-    championAlias: text(me['rawChampionName']).split('_').at(-1) ?? '',
+    championAlias: aliasOf(me),
+    playerChampions: Object.fromEntries(players.filter(aliasOf).flatMap(player => namesOf(player).map(name => [name, aliasOf(player)]))),
     alive: me['isDead'] !== true,
     rLevel: number(fields(fields(active['abilities'])['R'])['abilityLevel']),
     scores: { kills: number(scores['kills']), deaths: number(scores['deaths']), assists: number(scores['assists']), cs: number(scores['creepScore']) },

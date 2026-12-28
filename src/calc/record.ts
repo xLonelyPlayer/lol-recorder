@@ -49,6 +49,7 @@ export const withProgress = (record: GameRecord, snapshot: Snapshot | null, vide
     parts,
     gameTimeSeconds,
     gameMode: record.gameMode || snapshot.gameMode,
+    playerChampions: { ...record.playerChampions, ...snapshot.playerChampions },
     myNames: record.myNames.length > 0 ? record.myNames : snapshot.myNames,
     ...(snapshot.championAlias && { championAlias: snapshot.championAlias, scores: snapshot.scores }),
     events: mergeEvents(record.events, snapshot.events),

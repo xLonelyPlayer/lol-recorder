@@ -129,3 +129,10 @@ test('champion icons come from the cache only', async t => {
   assert.deepEqual([icon.status, icon.headers['content-type'], icon.body.toString()], [200, 'image/png', 'icon'])
   for (const path of ['/assets/champion/1.png', '/assets/champion/x.png', '/assets/champion/..%2fqueues.json', '/assets/champion/222', '/assets/queues.json']) assert.equal((await ask(path)).status, 404, path)
 })
+
+test('marks name the champion, not the player', async t => {
+  const { json, store } = await setUp(t)
+  await store.saveAsset('champion-summary.json', Buffer.from('[{"id":62,"alias":"MonkeyKing","name":"Wukong"}]'))
+  await store.updateRecord(id, record => ({ ...record, playerChampions: { Ahri: 'MonkeyKing' } }))
+  assert.equal((await json(`/api/games/${id}`)).bookmarks[0].tags[0].label, 'Killed Wukong')
+})

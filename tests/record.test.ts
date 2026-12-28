@@ -54,3 +54,10 @@ test('a record that began with an unknown answer gets its names from the first r
   assert.deepEqual(filled.myNames, snapshot.myNames)
   assert.equal(filled.gameMode, 'CLASSIC')
 })
+
+test('keeps the champions of all players, also when one answer has none', () => {
+  const snapshot = { ...parseSnapshot(rankedGame.at(-1)!.body)!, playerChampions: { Other: 'Zed' } }
+  const known = withProgress(withNextPart(emptyRecord), snapshot, 5000)
+  assert.deepEqual(known.playerChampions, { Other: 'Zed' })
+  assert.deepEqual(withProgress(known, { ...snapshot, playerChampions: {} }, 6000).playerChampions, { Other: 'Zed' })
+})

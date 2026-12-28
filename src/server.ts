@@ -4,11 +4,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { calculateBookmarks, partLength } from './calc/bookmarks.ts'
+import { championsByPlayer } from './calc/history.ts'
 import { parseRange } from './calc/range.ts'
 import { isRecordId, videoName } from './calc/record.ts'
 import type { Settings } from './data/defaults.ts'
 import type { GameRecord } from './data/types.ts'
-import { iconFile, readRows } from './history.ts'
+import { iconFile, readNames, readRows } from './history.ts'
 import type { Store } from './io/store.ts'
 import type { Status } from './recorder.ts'
 
@@ -71,12 +72,12 @@ export const createPageServer = ({ store, settings, status }: Deps): Server => {
     isRecordId(id) ? (await store.readRecords()).find(record => record.id === id) ?? null : null
 
   const describeGame = async (record: GameRecord) => {
-    const [rows, videos] = await Promise.all([readRows(store), store.listVideos()])
+    const [rows, videos, matches, names] = await Promise.all([readRows(store), store.listVideos(), store.readMatches(), readNames(store)])
     const files = new Set(videos.filter(video => video.id === record.id).map(video => video.file))
     const parts = record.parts
       .filter(({ part }) => files.has(videoName(part)))
       .map(({ part }) => ({ part, durationMs: partLength(record, part) }))
-    return { row: rows.find(row => row.recordId === record.id), parts, bookmarks: calculateBookmarks(record, settings) }
+    return { row: rows.find(row => row.recordId === record.id), parts, bookmarks: calculateBookmarks(record, settings, championsByPlayer(record, matches, names)) }
   }
 
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {

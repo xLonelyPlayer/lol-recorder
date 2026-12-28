@@ -60,3 +60,9 @@ test('only a spectated game and TFT are not my game, an unknown answer is', () =
   assert.equal(isForeignGame(body({ gameData: { gameMode: 'TFT', gameTime: 5 } })), true)
   for (const mine of [body(), body({ activePlayer: { renamed: 'a#b' } }), {}, null, 'x', []]) assert.equal(isForeignGame(mine), false)
 })
+
+test('knows the champion of every player, under each name the player has', () => {
+  const player = (riotId: string, alias: string) => ({ riotId, riotIdGameName: riotId.split('#')[0], rawChampionName: `game_character_displayname_${alias}` })
+  const snapshot = parseSnapshot(body({ allPlayers: [player('Tester#TEST', 'Jinx'), player('Other#1', 'MonkeyKing'), { riotId: 'NoChampion#1' }, null] }))
+  assert.deepEqual(snapshot?.playerChampions, { 'Tester#TEST': 'Jinx', Tester: 'Jinx', 'Other#1': 'MonkeyKing', Other: 'MonkeyKing' })
+})
