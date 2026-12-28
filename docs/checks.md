@@ -10,3 +10,21 @@ All endpoints answer with status 200: current summoner, gameflow session, champi
 - A remake is expected as `gameEndedInEarlySurrender: true` in the player's statistics. None of the 20 matches is a remake, so this is not confirmed.
 - Queue names are in Portuguese, for example "Ranqueada Solo/Duo". Champions have a language-independent `alias`.
 - In champion select, `gameData.gameId` is 0.
+- During a game, the session phase is `InProgress` and `gameData.gameId` is set. **After the game the old ID stays**, even in the lobby and in matchmaking. So the ID counts only in the phases `GameStart`, `InProgress` and `Reconnect`.
+
+### Live game API, one ranked game (2026-12-28, 1,756 polls)
+
+- Before the game the port does not answer, then it answers with status 404 for a few seconds, then 200. After the game it stops answering.
+- Events use the game name without the tag line (`riotIdGameName`). Kills, deaths and assists counted from events match the final scoreboard: 8/3/6.
+- Void grubs are `HordeKill`. No Atakhan event appeared in this game.
+- `TurretKilled` and `InhibKilled` always have `KillerName`, but it can be a minion or a turret.
+- There is no event for the end of the game.
+- An event is visible at most 1.01 game seconds after it happens.
+- Champion names, ability names and queue names are in Portuguese. `rawChampionName` ends with the internal name.
+
+## 2. OBS 33.0.3 (2026-12-28)
+
+- SHA-256 matches the release. All 88 program files have a valid signature. Smart App Control allows OBS.
+- First start: no wizard, no dialog, login after 5.7 s. Inputs are only `game-window` and `game-audio`. No microphone or desktop audio.
+- `taskkill` without `/F` closes OBS in about 0.5 s.
+- While OBS runs there is no `.sentinel` folder, so this build may not show the crash dialog at all. The forced stop will show it.

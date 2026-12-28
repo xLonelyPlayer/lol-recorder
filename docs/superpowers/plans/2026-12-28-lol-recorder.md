@@ -93,10 +93,10 @@ If matches do not load: stop and tell Augusto. The alternative is Riot's web API
 - [ ] **Step 3:** Write the four settings files listed in Task 7, Step 3, by hand. Start OBS with the Task 7 command line. Expected: Smart App Control does not block it, and it opens in the tray without a wizard or dialog.
 - [ ] **Step 4:** Write `checks/obs.ts`: log in to the WebSocket, create the scenes from Task 7, print `GetInputList`. Expected: exactly `game-window` and `game-audio`, so no microphone.
 - [ ] **Step 5:** Write `checks/record-polls.ts`: once per second, append `{ atMs, status, body }` from `https://127.0.0.1:2999/liveclientdata/allgamedata` to a `.jsonl` file.
-- [ ] **Step 6:** With Augusto in Practice Tool, borderless, record 5 minutes while polls are saved. The game should contain a kill, a death, a dragon, a turret and one pause, if Practice Tool allows a pause. Expected: the file is named `video-1.mp4`, and Chrome plays it with picture and game sound.
+- [ ] **Step 6:** With Augusto in Practice Tool, borderless, record 5 minutes while polls are saved. Expected: the file is named `video-1.mp4`, and Chrome plays it with picture and game sound.
 - [ ] **Step 7:** Start a second recording. After one minute, end OBS with `Stop-Process -Force` on its process ID. Expected: the file plays up to the last few seconds. Delete the `run_*` files and start OBS. Expected: no dialog.
 - [ ] **Step 8:** Close OBS with `taskkill /PID <id>` without `/F`. Record whether it exits within 5 seconds.
-- [ ] **Step 9:** Save the polls as `tests/fixtures/practice-game.jsonl` with Augusto's name replaced by `Tester#TEST` and `Tester`. Record all event names seen. Commit.
+- [ ] **Step 9:** Record the Practice Tool game ID and any new event names. Commit. (The replay fixture is `tests/fixtures/ranked-game.json`, from a real game recorded in Task 1, with all player names replaced. It stores events once: `polls[].n` is the number of events visible at that poll.)
 
 If capture, sound or Smart App Control fails: stop. The design returns to Augusto.
 
@@ -197,7 +197,7 @@ Labels: `Killed <victim>`, `Died to <killer>`, `Assist on <victim>`, `<DragonTyp
 - [ ] **Step 1:** Write failing tests. Snapshot:
 
 ```ts
-test('reads the saved Practice Tool game', …)       // every line with status 200 and a started game gives a snapshot with myNames including 'Tester'
+test('reads the saved ranked game', …)              // every poll with game data gives a snapshot with myNames including 'Tester'; own KDA from events is 8/3/6
 test('takes the champion from rawChampionName', …)  // championName 'Bardo', rawChampionName 'game_character_displayname_Bard' → 'Bard'
 test('no active player and TFT give null', …)       // activePlayer { error: '…' } → null; gameMode 'TFT' → null
 test('an unreadable body gives null and does not throw', …)  // null, 'x', {}, { activePlayer: {} }
@@ -346,7 +346,7 @@ export const createClient: (leagueDir: string) => Client
 
 - [ ] **Step 1:** Write failing tests: `parseLockfile('LeagueClient:1234:50001:secret:https')` gives port 50001 and password `secret`; empty and short texts give null. Against a local test HTTPS server: a hanging request gives null after 2 s, and a 200 answer with invalid JSON gives `answers: true, body: null`.
 - [ ] **Step 2:** Run `npm test`. Expected: FAIL.
-- [ ] **Step 3:** Implement with `node:https`. `rejectUnauthorized: false` appears only in `getLocal`, which has the host fixed to `127.0.0.1`. `isUp` needs an actual answer from the client, not only a lockfile. `gameId` treats 0 as null.
+- [ ] **Step 3:** Implement with `node:https`. `rejectUnauthorized: false` appears only in `getLocal`, which has the host fixed to `127.0.0.1`. `isUp` needs an actual answer from the client, not only a lockfile. `gameId` gives null for 0 and for every phase except `GameStart`, `InProgress` and `Reconnect`, because the client keeps the old ID after a game.
 - [ ] **Step 4:** Run `npm test` and `npm run check`. Expected: PASS. Commit.
 
 ### Task 9: Main loop and cleanup
@@ -366,13 +366,13 @@ export const createRecorder: (deps: Deps) => { tick(): Promise<void>; status(): 
 ```
 
 - [ ] **Step 1:** Write failing cleanup tests: nothing removed at exactly 300 GB; oldest removed first by folder name until the total fits; starred and just-recorded games kept; `overLimit: true` when only kept videos remain above the limit.
-- [ ] **Step 2:** Write the failing replay test. It feeds `practice-game.jsonl` through `tick()` with a fake OBS whose `videoMs` follows `now`, and a temporary data folder:
+- [ ] **Step 2:** Write the failing replay test. It feeds `ranked-game.json` through `tick()` with a fake OBS whose `videoMs` follows `now`, and a temporary data folder:
 
 ```ts
 assert.equal(records.length, 1)
 assert.equal(record.finished, true)
 assert.equal(record.parts.length, 1)
-assert.deepEqual(kindsIn(calculateBookmarks(record, settings)), kindsNotedInChecks)  // from docs/checks.md
+assert.deepEqual(countKinds(calculateBookmarks(record, settings)), { kill: 8, death: 3, assist: 6, dragon: 4, herald: 1, baron: 1, grubs: 3, turret: …, inhibitor: … })  // last two: count own events in the fixture first
 ```
 
   Three variants: OBS goes down for 5 polls in the middle → 2 parts in one record. The recorder is created again in the middle while OBS records → still one record and one part. One poll in the middle has the body `{}` → one part.
