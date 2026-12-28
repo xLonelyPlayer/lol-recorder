@@ -26,7 +26,8 @@ export const obsFiles = ({ obsPort, obsPassword, video }: Settings): Readonly<Re
   }),
   [`basic/profiles/${obsName}/basic.ini`]: ini({
     General: { Name: obsName },
-    Output: { Mode: 'Advanced' },
+    // A part number is used again only when its first try has no video. OBS must not rename the second try.
+    Output: { Mode: 'Advanced', OverwriteIfExists: true },
     AdvOut: { RecType: 'Standard', RecEncoder: 'obs_nvenc_h264_tex', RecFormat2: 'hybrid_mp4', RecTracks: 1, Track1Bitrate: 160 },
     Video: { BaseCX: video.width, BaseCY: video.height, OutputCX: video.width, OutputCY: video.height, FPSType: 0, FPSCommon: video.fps },
   }),

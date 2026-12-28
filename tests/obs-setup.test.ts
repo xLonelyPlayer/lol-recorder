@@ -21,7 +21,7 @@ test('the WebSocket server needs the password', () =>
     first_load: false, server_enabled: true, server_port: 4466, alerts_enabled: false, auth_required: true, server_password: 'secret' }))
 
 test('records 1080p60 as Hybrid MP4 with NVIDIA H.264 at 12 Mbps', () => {
-  for (const line of ['Mode=Advanced', 'RecType=Standard', 'RecEncoder=obs_nvenc_h264_tex', 'RecFormat2=hybrid_mp4', 'RecTracks=1', 'Track1Bitrate=160', 'BaseCX=1920', 'BaseCY=1080', 'OutputCX=1920', 'OutputCY=1080', 'FPSType=0', 'FPSCommon=60']) {
+  for (const line of ['Mode=Advanced', 'OverwriteIfExists=true', 'RecType=Standard', 'RecEncoder=obs_nvenc_h264_tex', 'RecFormat2=hybrid_mp4', 'RecTracks=1', 'Track1Bitrate=160', 'BaseCX=1920', 'BaseCY=1080', 'OutputCX=1920', 'OutputCY=1080', 'FPSType=0', 'FPSCommon=60']) {
     assert.ok(lines('basic/profiles/lol-recorder/basic.ini').includes(line), line)
   }
   assert.deepEqual(JSON.parse(files['basic/profiles/lol-recorder/recordEncoder.json']!), { rate_control: 'cbr', bitrate: 12000, keyint_sec: 1 })

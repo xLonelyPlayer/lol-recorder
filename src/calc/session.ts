@@ -75,6 +75,9 @@ export const nextSession = (state: SessionState, seen: Observation, limits: { re
 export const recordToContinue = (records: readonly GameRecord[], gameId: number | null): string | null =>
   gameId === null ? null : records.find(record => record.gameId === gameId)?.id ?? null
 
-/** Records come newest first. */
-export const recordToAdopt = (records: readonly GameRecord[]): string | null =>
-  records.find(record => !record.finished)?.id ?? null
+/** The record that OBS was filling when the app stopped. Null when a different game runs by now. Records come newest first. */
+export const recordToAdopt = (records: readonly GameRecord[], gameId: number | null): string | null => {
+  const newest = records.find(record => !record.finished)
+  const isOtherGame = gameId !== null && newest?.gameId != null && newest.gameId !== gameId
+  return newest && !isOtherGame ? newest.id : null
+}

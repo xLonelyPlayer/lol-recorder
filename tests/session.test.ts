@@ -66,8 +66,11 @@ test('continues only a record with the same known game ID', () => {
   assert.equal(recordToContinue(records, null), null)
 })
 
-test('adopts the newest unfinished record', () => {
-  const records = [{ ...emptyRecord, id: 'c', finished: true }, { ...emptyRecord, id: 'b' }, { ...emptyRecord, id: 'a' }]
-  assert.equal(recordToAdopt(records), 'b')
-  assert.equal(recordToAdopt([]), null)
+test('adopts the newest unfinished record, but not one of another game', () => {
+  const records = [{ ...emptyRecord, id: 'c', finished: true }, { ...emptyRecord, id: 'b', gameId: 7 }, { ...emptyRecord, id: 'a', gameId: 8 }]
+  assert.equal(recordToAdopt(records, 7), 'b')
+  assert.equal(recordToAdopt(records, null), 'b')
+  assert.equal(recordToAdopt([{ ...emptyRecord, id: 'b', gameId: null }], 7), 'b')
+  assert.equal(recordToAdopt(records, 8), null)
+  assert.equal(recordToAdopt([], 7), null)
 })
