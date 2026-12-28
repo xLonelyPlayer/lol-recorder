@@ -11,9 +11,11 @@ const element = (tag, properties = {}, ...children) => {
 
 const phaseTexts = { idle: 'Waiting for League', clientOpen: 'Ready to record', recording: 'Recording', finishing: 'Saving the recording' }
 
+const resultTexts = { win: 'Win', loss: 'Loss', remake: 'Remake', unknown: 'No result' }
+
 const twoDigits = number => String(number).padStart(2, '0')
 const toClock = ms => `${Math.floor(ms / 60000)}:${twoDigits(Math.floor(ms / 1000) % 60)}`
-const toDate = ms => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const toDate = ms => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const toKda = ({ kills, deaths, assists }) => `${kills}/${deaths}/${assists}`
 const toPercent = (ms, durationMs) => `${Math.min(100, Math.max(0, ms / durationMs * 100))}%`
 
@@ -33,31 +35,55 @@ const fetchJson = async (path, options) => {
   return response.json()
 }
 
-const showGames = games => {
-  const selected = location.hash.slice(1)
-  const items = games.map(game => element('li', {},
-    element('a', { href: `#${game.key}`, ariaCurrent: game.key === selected ? 'page' : null },
-      element('span', { className: 'champion' }, game.champion || 'Unknown champion'),
-      element('span', { className: 'kda' }, toKda(game.scores)),
-      element('span', { className: 'when' }, toDate(game.startedAt)),
-      element('span', { className: 'note' }, [game.starred && 'Kept', !game.hasVideo && 'No video'].filter(Boolean).join(', ')))))
-  $('games').replaceChildren(...items)
-}
+/** The same game can have a button in the list and one above the video. Both show the same state. */
+const showStar = (recordId, starred) => document.querySelectorAll(`[data-star="${recordId}"]`).forEach(button => {
+  button.ariaPressed = String(starred)
+  button.textContent = starred ? 'Kept' : 'Keep'
+})
 
 const createStarButton = row => {
-  const button = element('button', { type: 'button', className: 'star' })
-  const show = starred => {
-    button.ariaPressed = String(starred)
-    button.textContent = starred ? 'Kept, never deleted' : 'Keep this game'
-  }
-  show(row.starred)
-  button.onclick = async () => {
-    const { starred } = await fetchJson(`/api/games/${row.recordId}/star`, { method: 'POST', body: JSON.stringify({ starred: button.ariaPressed !== 'true' }) })
-    show(starred)
-    await refreshGames()
-  }
+  const button = element('button', {
+    type: 'button', className: 'star', title: 'Kept videos are never deleted to make room',
+    ariaPressed: String(row.starred), ariaLabel: `Keep the video of ${row.champion}, ${toDate(row.startedAt)}`,
+    onclick: async () => {
+      const { starred } = await fetchJson(`/api/games/${row.recordId}/star`, { method: 'POST', body: JSON.stringify({ starred: button.ariaPressed !== 'true' }) })
+      showStar(row.recordId, starred)
+    },
+  }, row.starred ? 'Kept' : 'Keep')
+  button.dataset.star = row.recordId
   return button
 }
+
+const createIcon = championId => {
+  if (championId === null) return element('span', { className: 'icon' })
+  // The name stands next to the picture, so the picture itself needs no text.
+  const icon = element('img', { className: 'icon', src: `/assets/champion/${championId}.png`, alt: '' })
+  icon.onerror = () => icon.replaceWith(element('span', { className: 'icon' }))
+  return icon
+}
+
+const createResult = result => {
+  const text = element('span', { className: 'result' }, resultTexts[result])
+  text.dataset.result = result
+  return text
+}
+
+const createGame = game => {
+  const details = [
+    createIcon(game.championId),
+    element('span', { className: 'champion' }, game.champion),
+    element('span', { className: 'kda' }, toKda(game.scores)),
+    element('span', { className: 'facts' }, createResult(game.result), `, ${toClock(game.durationSeconds * 1000)}, ${game.scores.cs} CS`),
+    element('span', { className: 'when' }, `${game.queue}, ${toDate(game.startedAt)}`),
+  ]
+  if (!game.hasVideo) return element('li', {}, element('div', { className: 'game' }, ...details))
+  const link = element('a', { id: `open-${game.key}`, className: 'game', href: `#${game.key}` }, ...details, element('span', { className: 'badge' }, 'Video'))
+  const star = createStarButton(game)
+  star.id = `star-${game.key}`
+  return element('li', {}, link, star)
+}
+
+const markSelected = () => document.querySelectorAll('#games a').forEach(link => { link.ariaCurrent = link.hash === location.hash ? 'page' : null })
 
 const createPart = (row, { part, durationMs }, bookmarks, showNumber) => {
   const video = element('video', { controls: true, preload: 'metadata', src: `/video/${row.recordId}/${part}` })
@@ -100,11 +126,11 @@ const createPart = (row, { part, durationMs }, bookmarks, showNumber) => {
 
 const showGame = async () => {
   const key = location.hash.slice(1)
-  document.querySelectorAll('#games a').forEach(link => { link.ariaCurrent = link.hash === location.hash ? 'page' : null })
+  markSelected()
   if (!key) {
-    $('game').replaceChildren(element('p', { className: 'empty' }, $('games').children.length > 0
-      ? 'Pick a game to watch its fights.'
-      : 'No games yet. Leave this running and play a game of League. It is recorded from start to end.'))
+    $('game').replaceChildren(element('p', { className: 'empty' }, document.querySelector('#games a')
+      ? 'Pick a game with video to watch its fights.'
+      : 'No videos yet. Leave this running and play a game of League. It is recorded from start to end.'))
     return
   }
   try {
@@ -112,8 +138,8 @@ const showGame = async () => {
     if (location.hash.slice(1) !== key) return // another game was picked while this one loaded
     $('game').replaceChildren(
       element('div', { className: 'title' },
-        element('h1', {}, `${row.champion || 'Unknown champion'} ${toKda(row.scores)}`),
-        element('p', {}, `${toDate(row.startedAt)}, ${toClock(row.durationSeconds * 1000)} long, ${row.scores.cs} minions`),
+        element('h1', {}, `${row.champion} ${toKda(row.scores)}`),
+        element('p', {}, createResult(row.result), `, ${toClock(row.durationSeconds * 1000)}, ${row.scores.cs} CS, ${row.queue}, ${toDate(row.startedAt)}`),
         ...(parts.length > 0 ? [createStarButton(row)] : [])),
       ...(parts.length > 0
         ? parts.map(part => createPart(row, part, bookmarks.filter(bookmark => bookmark.part === part.part), parts.length > 1))
@@ -123,7 +149,16 @@ const showGame = async () => {
   }
 }
 
-const refreshGames = async () => showGames(await fetchJson('/api/games'))
+let shownGames = ''
+const refreshGames = async () => {
+  const games = await fetchJson('/api/games')
+  if (JSON.stringify(games) === shownGames) return
+  shownGames = JSON.stringify(games)
+  const focusedId = document.activeElement?.id
+  $('games').replaceChildren(...games.map(createGame))
+  markSelected()
+  if (focusedId) $(focusedId)?.focus()
+}
 
 let lastPhase = null
 const refreshStatus = async () => {
@@ -132,7 +167,6 @@ const refreshStatus = async () => {
     $('status').textContent = phaseTexts[phase]
     $('status').dataset.phase = phase
     if ($('warnings').textContent !== warnings.join('')) $('warnings').replaceChildren(...warnings.map(text => element('li', {}, text)))
-    // The list changes only when a recording starts or ends.
     if (phase !== lastPhase) await refreshGames()
     lastPhase = phase
   } catch {
@@ -145,3 +179,5 @@ window.onhashchange = showGame
 await refreshStatus()
 await showGame()
 setInterval(refreshStatus, 5000)
+// A match appears in the history some time after its recording ends.
+setInterval(() => refreshGames().catch(() => undefined), 60000)

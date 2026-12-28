@@ -109,3 +109,23 @@ test('wrong requests get a clear status', async t => {
   }
   assert.equal((await ask('/api/games', { method: 'DELETE' })).status, 404)
 })
+
+test('the list joins matches and recordings', async t => {
+  const { json, store } = await setUp(t)
+  const match = (gameId: number, championId: number) => ({ puuid: 'me', match: { gameId, gameCreation: emptyRecord.startedAt - gameId * 60000, gameDuration: 100, queueId: 420,
+    participantIdentities: [{ participantId: 1, player: { puuid: 'me' } }], participants: [{ participantId: 1, championId, stats: { win: true } }] } })
+  await store.saveMatch(1, match(1, 222))
+  await store.saveMatch(50, match(50, 163))
+  await store.saveAsset('champion-summary.json', Buffer.from('[{"id":222,"alias":"Jinx","name":"Jinx"},{"id":163,"alias":"Taliyah","name":"Taliyah"}]'))
+  const rows = await json('/api/games')
+  assert.deepEqual(rows.map((row: any) => [row.key, row.champion, row.result, row.hasVideo]), [[id, 'Jinx', 'win', true], ['50', 'Taliyah', 'win', false]])
+  assert.equal((await json(`/api/games/${id}`)).row.result, 'win')
+})
+
+test('champion icons come from the cache only', async t => {
+  const { ask, store } = await setUp(t)
+  await store.saveAsset('champion-222.png', Buffer.from('icon'))
+  const icon = await ask('/assets/champion/222.png')
+  assert.deepEqual([icon.status, icon.headers['content-type'], icon.body.toString()], [200, 'image/png', 'icon'])
+  for (const path of ['/assets/champion/1.png', '/assets/champion/x.png', '/assets/champion/..%2fqueues.json', '/assets/champion/222', '/assets/queues.json']) assert.equal((await ask(path)).status, 404, path)
+})

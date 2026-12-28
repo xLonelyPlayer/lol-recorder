@@ -8,7 +8,7 @@ import { parseRange } from './calc/range.ts'
 import { isRecordId, videoName } from './calc/record.ts'
 import type { Settings } from './data/defaults.ts'
 import type { GameRecord } from './data/types.ts'
-import { readRows } from './history.ts'
+import { iconFile, readRows } from './history.ts'
 import type { Store } from './io/store.ts'
 import type { Status } from './recorder.ts'
 
@@ -110,6 +110,11 @@ export const createPageServer = ({ store, settings, status }: Deps): Server => {
     if (area === 'api' && second === 'games' && fourth === undefined) {
       const record = await findRecord(third)
       return record ? sendJson(response, await describeGame(record)) : send(response, 404, 'No such game')
+    }
+    const iconId = /^\/assets\/champion\/(\d+)\.png$/.exec(path)?.[1]
+    if (iconId) {
+      const icon = await store.readAsset(iconFile(Number(iconId)))
+      return icon ? send(response, 200, icon, 'image/png') : send(response, 404, 'No such icon')
     }
     if (area === 'video' && fourth === undefined && isRecordId(second) && /^\d+$/.test(third)) {
       return sendVideo(request, response, join(store.folder(second), videoName(Number(third))))

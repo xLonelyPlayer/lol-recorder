@@ -4,7 +4,8 @@ Records every League of Legends game on this PC and marks your fights in the vid
 
 - Starts OBS when the League client opens, records each game from start to end, and closes OBS after the client closes.
 - Marks your kills, deaths and assists, epic monsters of either team, and turrets and inhibitors you helped to destroy.
-- Shows games, videos and marks at <http://127.0.0.1:4747>.
+- Keeps your match history: champion, result, KDA, CS, duration and queue. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays.
+- Shows matches, videos and marks at <http://127.0.0.1:4747>.
 - Deletes the oldest videos above 300 GB. Games that you keep with the button are never deleted.
 
 It reads only the two local APIs that Riot provides: the live game API and the League client API. It never touches the game's memory and shows nothing in the game.
@@ -48,6 +49,8 @@ Marks are calculated from the stored events each time, so changing `fight` also 
 |---|---|
 | `games/<start time>/video-1.mp4` | The recording. More parts exist if OBS stopped during the game or you reconnected. |
 | `games/<start time>/game.json` | Events, scores and the link between game time and video time |
+| `matches/<game ID>.json` | Full result of each match with all ten players, as the League client sent it |
+| `assets/` | Champion names, queue names and champion icons from the League client |
 | `log.txt` | What the recorder did, and every problem |
 
 ## Development
