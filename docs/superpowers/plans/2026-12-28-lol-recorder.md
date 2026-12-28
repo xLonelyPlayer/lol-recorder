@@ -315,7 +315,7 @@ test('averageColor skips row padding', …)            // 3x1 24-bit rows are pa
   Brightness is the HSV value (largest channel). Saturation is `(max - min) / max * 255`, and 0 for black.
 - [ ] **Step 2:** Run `npm test`. Expected: FAIL.
 - [ ] **Step 3:** Implement `obsLogin` as base64(sha256(base64(sha256(password + salt)) + challenge)), and `obsFiles` with:
-  - `user.ini`: `[General]` `FirstRun=true`, `ConfirmOnExit=false`
+  - `user.ini`: `[General]` `FirstRun=true`, `ConfirmOnExit=false`; `[Basic]` `Profile`, `ProfileDir`, `SceneCollection` and `SceneCollectionFile` all `lol-recorder`, `ConfigOnNewProfile=false`. Without these, the first start creates a scene collection named "Untitled"
   - `plugin_config/obs-websocket/config.json`: `first_load: false`, `server_enabled: true`, `server_port: 4466`, `alerts_enabled: false`, `auth_required: true`, `server_password`
   - `basic/profiles/lol-recorder/basic.ini`: `[General] Name=lol-recorder`; `[Output] Mode=Advanced`; `[AdvOut] RecType=Standard, RecEncoder=obs_nvenc_h264_tex, RecFormat2=hybrid_mp4, RecTracks=1, Track1Bitrate=160`; `[Video] BaseCX=1920, BaseCY=1080, OutputCX=1920, OutputCY=1080, FPSType=0, FPSCommon=60`
   - `basic/profiles/lol-recorder/recordEncoder.json`: `rate_control: "cbr"`, `bitrate: 12000`, `keyint_sec: 1`
