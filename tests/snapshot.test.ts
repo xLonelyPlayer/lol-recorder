@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mergeEvents, parseSnapshot } from '../src/calc/snapshot.ts'
+import { isForeignGame, mergeEvents, parseSnapshot } from '../src/calc/snapshot.ts'
 import { rankedGame } from './ranked-game.ts'
 
 const body = (changes: object = {}) => ({ ...(rankedGame.at(-1)!.body as object), ...changes })
@@ -53,4 +53,10 @@ test('mergeEvents keeps repeated events once and does not change its arguments',
   assert.deepEqual(mergeEvents(stored, [event(1, 900)]), [event(1), event(2), event(1, 900)])
   assert.equal(stored.length, 2)
   assert.equal(mergeEvents(stored, [event(1)]), stored)
+})
+
+test('only a spectated game and TFT are not my game, an unknown answer is', () => {
+  assert.equal(isForeignGame(body({ activePlayer: { error: 'Spectator mode' } })), true)
+  assert.equal(isForeignGame(body({ gameData: { gameMode: 'TFT', gameTime: 5 } })), true)
+  for (const mine of [body(), body({ activePlayer: { renamed: 'a#b' } }), {}, null, 'x', []]) assert.equal(isForeignGame(mine), false)
 })

@@ -231,3 +231,35 @@ test('the last save of a game fails: the next game still gets its own record', a
   await silence(12)
   assert.deepEqual((await store.readRecords()).map(r => [r.gameId, r.parts.map(p => p.part)]), [[43, [1]], [42, [1]]])
 })
+
+const unknownWarning = 'The game answers in an unknown way. The video is recorded, but marks may be missing.'
+
+test('answers in an unknown shape from the first poll on: the game is still recorded, with a warning', async t => {
+  const { store, world, app, play, silence } = await setUp(t)
+  await play(short, () => { if (world.answer.answers) world.answer = { answers: true, body: { changed: 'by a patch' } } })
+  assert.equal(app.recorder.status().phase, 'recording')
+  assert.deepEqual(app.recorder.status().warnings, [unknownWarning])
+  await silence(12)
+  const records = await store.readRecords()
+  assert.deepEqual(records.map(r => [r.gameId, r.finished, r.parts.map(p => p.part)]), [[42, true, [1]]])
+  assert.ok(records[0]!.parts[0]!.durationMs > 180e3)
+  assert.ok((await readdir(store.folder(records[0]!.id))).includes('unexpected.json'))
+})
+
+test('one unknown answer at the start does no harm', async t => {
+  const { store, world, app, play, silence } = await setUp(t)
+  let isFirst = true
+  await play(rankedGame.slice(0, 700), () => { if (world.answer.answers && isFirst) { isFirst = false; world.answer = { answers: true, body: null } } })
+  assert.deepEqual(app.recorder.status().warnings, [])
+  await silence(12)
+  const [record] = await store.readRecords()
+  assert.equal(record!.championAlias, 'Jinx')
+  assert.ok(record!.myNames.includes('Tester'))
+})
+
+test('a spectated game is not recorded', async t => {
+  const { store, world, play } = await setUp(t)
+  await play(short, () => { if (world.answer.answers) world.answer = { answers: true, body: { ...(world.answer.body as object), activePlayer: { error: 'Spectator mode' } } } })
+  assert.deepEqual(await store.readRecords(), [])
+  assert.deepEqual(world.started, [])
+})

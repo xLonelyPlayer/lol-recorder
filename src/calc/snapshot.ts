@@ -27,13 +27,19 @@ const isEvent = (value: unknown): value is GameEvent => {
   return typeof event['EventID'] === 'number' && typeof event['EventName'] === 'string' && typeof event['EventTime'] === 'number'
 }
 
-/** Null when there is nothing to record: a spectated game, Teamfight Tactics, or an answer in an unknown shape. */
+/** A spectated game or Teamfight Tactics. Every other answer is a game to record, also in a shape that a patch changed. */
+export const isForeignGame = (body: unknown): boolean => {
+  const root = fields(body)
+  return 'error' in fields(root['activePlayer']) || fields(root['gameData'])['gameMode'] === 'TFT'
+}
+
+/** Null when the answer does not describe a game of mine in the known shape. */
 export const parseSnapshot = (body: unknown): Snapshot | null => {
   const root = fields(body)
   const active = fields(root['activePlayer'])
   const game = fields(root['gameData'])
   const myNames = namesOf(active)
-  if (myNames.length === 0 || typeof game['gameTime'] !== 'number' || game['gameMode'] === 'TFT') return null
+  if (isForeignGame(body) || myNames.length === 0 || typeof game['gameTime'] !== 'number') return null
 
   const me = list(root['allPlayers']).map(fields).find(player => namesOf(player).some(name => myNames.includes(name))) ?? {}
   const scores = fields(me['scores'])

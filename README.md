@@ -17,6 +17,7 @@ Needs Windows, Node 24 or newer, and an NVIDIA graphics card.
 1. Download `OBS-Studio-33.0.3-Windows-x64.zip` from the [OBS releases](https://github.com/obsproject/obs-studio/releases/tag/33.0.3) and extract it to `vendor/obs`, so that `vendor/obs/bin/64bit/obs64.exe` exists. This OBS is separate from any other OBS on the PC. The recorder writes its settings before each start.
 2. Set League to borderless or windowed mode. Exclusive fullscreen gives a black picture.
 3. Start it: `npm start`
+4. If Windows asks whether OBS may accept connections from networks, refuse. OBS opens its control port on every network address and has no setting for that. The recorder reaches it from this PC without any permission.
 
 To start it at each sign-in, without a window:
 

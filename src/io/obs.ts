@@ -101,7 +101,7 @@ const createMissingScenes = async ({ call }: Connection): Promise<void> => {
   await call('SetCurrentProgramScene', { sceneName: gameScene })
 }
 
-export const createObs = (settings: Settings): Obs => {
+export const createObs = (settings: Settings, limits = { startMs: 20000, closeMs: 5000 }): Obs => {
   const programFolder = join(settings.obsDir, 'bin', '64bit')
   const programPath = join(programFolder, 'obs64.exe')
   const configFolder = join(settings.obsDir, 'config', 'obs-studio')
@@ -118,6 +118,15 @@ export const createObs = (settings: Settings): Obs => {
     const script = "Get-CimInstance Win32_Process -Filter \"Name='obs64.exe'\" | Where-Object ExecutablePath -eq $env:OBS_PATH | ForEach-Object ProcessId"
     const { stdout } = await run('powershell.exe', ['-NoProfile', '-Command', script], { env: { ...process.env, OBS_PATH: programPath }, windowsHide: true })
     return stdout.split(/\s+/).filter(Boolean).map(Number)
+  }
+
+  /** Asks OBS to close. An OBS that hangs is ended, which keeps its video up to that moment. */
+  const closeProcesses = async (): Promise<void> => {
+    const ids = await ownProcessIds()
+    await Promise.all(ids.map(async id => {
+      await run('taskkill', ['/PID', String(id)], { windowsHide: true }).catch(() => undefined)
+      await waitUntil('close', async () => !(await ownProcessIds()).includes(id), limits.closeMs, 500).catch(() => process.kill(id))
+    }))
   }
 
   /** After a crash, some OBS builds ask how to start and wait for a click. They decide it from these files. */
@@ -148,10 +157,12 @@ export const createObs = (settings: Settings): Obs => {
     start: async () => {
       const isRunning = await connected().then(() => true, () => false)
       if (!isRunning) {
+        // An OBS that hangs would keep the port, so no new one could ever answer.
+        await closeProcesses()
         await removeCrashMarkers()
         await writeSettings()
         await launch()
-        await waitUntil('start', () => connected().then(() => true, () => false), 20000, 500)
+        await waitUntil('start', () => connected().then(() => true, () => false), limits.startMs, 500)
       }
       await createMissingScenes(await connected())
     },
@@ -159,11 +170,7 @@ export const createObs = (settings: Settings): Obs => {
     stop: async () => {
       connection?.close()
       connection = null
-      const ids = await ownProcessIds()
-      await Promise.all(ids.map(async id => {
-        await run('taskkill', ['/PID', String(id)], { windowsHide: true }).catch(() => undefined)
-        await waitUntil('close', async () => !(await ownProcessIds()).includes(id), 5000, 500).catch(() => process.kill(id))
-      }))
+      await closeProcesses()
     },
 
     status: async () => {

@@ -2,7 +2,7 @@ import { videosToDelete } from './calc/cleanup.ts'
 import { averageColor } from './calc/picture.ts'
 import { lastPart, newRecord, withNextPart, withProgress } from './calc/record.ts'
 import { nextSession, recordToAdopt, recordToContinue, type Command, type SessionState } from './calc/session.ts'
-import { parseSnapshot, type Snapshot } from './calc/snapshot.ts'
+import { isForeignGame, parseSnapshot, type Snapshot } from './calc/snapshot.ts'
 import type { Settings } from './data/defaults.ts'
 import { isKnownEvent } from './data/event-tags.ts'
 import type { GameRecord } from './data/types.ts'
@@ -22,8 +22,8 @@ export type Deps = {
 export type Status = { readonly phase: SessionState['phase']; readonly warnings: readonly string[] }
 export type Recorder = { tick(): Promise<void>; status(): Status }
 
-type Problem = 'tick' | 'command' | 'lowDisk' | 'blackPicture' | 'cleanup'
-type Seen = { readonly now: number; readonly body: unknown; readonly gameAnswers: boolean; readonly snapshot: Snapshot | null; readonly videoMs: number | null }
+type Problem = 'tick' | 'command' | 'lowDisk' | 'blackPicture' | 'unknownAnswer' | 'cleanup'
+type Seen = { readonly now: number; readonly body: unknown; readonly gameAnswers: boolean; readonly recordable: boolean; readonly snapshot: Snapshot | null; readonly videoMs: number | null }
 
 const saveEveryMs = 30000
 const checkPictureEveryMs = 30000
@@ -67,9 +67,9 @@ export const createRecorder = ({ game, client, obs, store, settings, now }: Deps
     progress = { ...progress, savedAt: now() }
   }
 
-  const beginPart = async ({ snapshot }: Seen): Promise<void> => {
+  const beginPart = async ({ recordable, snapshot }: Seen): Promise<void> => {
     if (!current) {
-      if (!snapshot) return
+      if (!recordable) return
       const [records, gameId] = await Promise.all([store.readRecords(), client.gameId()])
       const continuedId = recordToContinue(records, gameId)
       const continued = records.find(record => record.id === continuedId)
@@ -78,7 +78,7 @@ export const createRecorder = ({ game, client, obs, store, settings, now }: Deps
       current = record
       progress = freshProgress(now())
       await report('blackPicture', null)
-      await log(`${continued ? 'Continue' : 'Record'} ${record.id} as ${record.championAlias}`)
+      await log(`${continued ? 'Continue' : 'Record'} ${record.id} as ${record.championAlias || 'an unknown champion'}`)
     }
     current = withNextPart(current)
     await save(current)
@@ -149,10 +149,11 @@ export const createRecorder = ({ game, client, obs, store, settings, now }: Deps
       progress = { ...progress, loggedEvents: new Set([...progress.loggedEvents, ...unknown]) }
       await log(`Unknown events: ${[...new Set(unknown)].join(', ')}`)
     }
+    if (gameAnswers) await report('unknownAnswer', snapshot ? null : 'The game answers in an unknown way. The video is recorded, but marks may be missing.')
     if (gameAnswers && !snapshot && !progress.hasUnexpected) {
       progress = { ...progress, hasUnexpected: true }
       await store.saveFile(record.id, 'unexpected.json', JSON.stringify(body))
-      await log(`The game answered in an unknown shape, see ${record.id}/unexpected.json`)
+      await log(`See ${record.id}/unexpected.json for the unknown answer`)
     }
     if (videoMs === null) return
     if (now - progress.pictureAt >= checkPictureEveryMs) {
@@ -171,8 +172,9 @@ export const createRecorder = ({ game, client, obs, store, settings, now }: Deps
       game.read(), obs.status(), client.isUp(), state.phase === 'clientOpen' ? store.freeBytes() : Infinity,
     ])
     const snapshot = parseSnapshot(answer.body)
-    const seen: Seen = { now: now(), body: answer.body, gameAnswers: answer.answers, snapshot, videoMs: obsStatus.state === 'recording' ? obsStatus.videoMs : null }
-    const step = nextSession(state, { now: seen.now, clientUp, gameAnswers: answer.answers, recordable: snapshot !== null, obs: obsStatus.state, freeBytes }, settings)
+    const recordable = answer.answers && !isForeignGame(answer.body)
+    const seen: Seen = { now: now(), body: answer.body, gameAnswers: answer.answers, recordable, snapshot, videoMs: obsStatus.state === 'recording' ? obsStatus.videoMs : null }
+    const step = nextSession(state, { now: seen.now, clientUp, gameAnswers: answer.answers, recordable, obs: obsStatus.state, freeBytes }, settings)
     state = step.state
     await report('lowDisk', step.warnings.includes('lowDisk') ? `Less than ${settings.minFreeBytes / 1e9} GB free on the drive. Games are not recorded.` : null)
     if (step.commands.length > 0) {

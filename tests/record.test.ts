@@ -47,3 +47,10 @@ test('an answer without my player keeps the last known champion and scores', () 
   assert.equal(next.championAlias, 'Jinx')
   assert.equal(next.scores.kills, 8)
 })
+
+test('a record that began with an unknown answer gets its names from the first readable one', () => {
+  const snapshot = parseSnapshot(rankedGame.at(-1)!.body)!
+  const filled = withProgress({ ...withNextPart(emptyRecord), myNames: [], gameMode: '' }, snapshot, 5000)
+  assert.deepEqual(filled.myNames, snapshot.myNames)
+  assert.equal(filled.gameMode, 'CLASSIC')
+})

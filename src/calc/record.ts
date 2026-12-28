@@ -12,15 +12,16 @@ export const videoName = (part: number): string => `video-${part}.mp4`
 
 export const isVideoName = (text: string): boolean => /^video-\d+\.mp4$/.test(text)
 
-export const newRecord = (now: number, timezoneOffsetMinutes: number, gameId: number | null, snapshot: Snapshot): GameRecord => ({
+/** The snapshot is null when the game answers in an unknown shape. The first readable answer fills the gaps. */
+export const newRecord = (now: number, timezoneOffsetMinutes: number, gameId: number | null, snapshot: Snapshot | null): GameRecord => ({
   id: toRecordId(now, timezoneOffsetMinutes),
   startedAt: now,
   gameId,
-  gameMode: snapshot.gameMode,
-  championAlias: snapshot.championAlias,
-  myNames: snapshot.myNames,
-  scores: snapshot.scores,
-  gameTimeSeconds: snapshot.gameTimeSeconds,
+  gameMode: snapshot?.gameMode ?? '',
+  championAlias: snapshot?.championAlias ?? '',
+  myNames: snapshot?.myNames ?? [],
+  scores: snapshot?.scores ?? { kills: 0, deaths: 0, assists: 0, cs: 0 },
+  gameTimeSeconds: snapshot?.gameTimeSeconds ?? 0,
   starred: false,
   finished: false,
   parts: [],
@@ -47,6 +48,8 @@ export const withProgress = (record: GameRecord, snapshot: Snapshot | null, vide
     ...record,
     parts,
     gameTimeSeconds,
+    gameMode: record.gameMode || snapshot.gameMode,
+    myNames: record.myNames.length > 0 ? record.myNames : snapshot.myNames,
     ...(snapshot.championAlias && { championAlias: snapshot.championAlias, scores: snapshot.scores }),
     events: mergeEvents(record.events, snapshot.events),
     clock: videoMs === null ? record.clock : [...record.clock, { part, gameTimeSeconds, videoMs }],
