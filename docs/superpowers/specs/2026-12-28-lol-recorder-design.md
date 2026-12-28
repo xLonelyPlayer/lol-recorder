@@ -139,8 +139,8 @@ Known weak spots: champions whose R changes form, can be recast or has a very sh
 
 The League client serves match history locally. The app reads the port and password from the lockfile and never logs or stores that password. This API is unofficial, so Riot can change it without notice.
 
-- When the client opens and after each game, the app fetches the 20 most recent matches and stores the new ones unchanged.
-- The first run fetches all pages. It stops at an empty page or at a page that repeats known matches.
+- When the client opens and after each game, the app fetches the 20 most recent matches and stores the full detail of each new one unchanged.
+- The client serves no more than 20 matches (see `docs/checks.md`). So history starts with the last 20 and grows from there. If more than 20 games are played while the app is not running, the oldest of them are missing.
 - Champion names, champion icons and queue names come from the client too and are cached, so the page works with the client closed.
 - The list shows matches from every account used on this PC: champion, result (win, loss or remake), KDA, CS, duration, queue and date.
 
@@ -199,7 +199,7 @@ Certificate checks are skipped only for the two League APIs, and only on `127.0.
 
 ## Testing
 
-- **Calculations**: unit tests with Node's built-in test runner and no mocks. Important cases: merging bookmarks, a pause between events, several video parts, events before the recording starts, short dips in the icon signal, starred games in cleanup, and repeated history pages.
+- **Calculations**: unit tests with Node's built-in test runner and no mocks. Important cases: merging bookmarks, a pause between events, several video parts, events before the recording starts, short dips in the icon signal, and starred games in cleanup.
 - **Actions**: one test replays the saved polls of a real game through the main loop with a fake OBS and a temporary data folder.
 - **By hand**: one full game before each milestone counts as done.
 

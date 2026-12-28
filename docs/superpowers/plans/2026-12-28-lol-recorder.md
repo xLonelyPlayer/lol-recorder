@@ -452,15 +452,15 @@ test('ranges', () => {
 **Interfaces, produced:**
 
 ```ts
-export type StoredMatch = { readonly puuid: string; readonly match: unknown }          // match exactly as received
+export type StoredMatch = { readonly puuid: string; readonly match: unknown }          // detail with ten participants, exactly as received
 export type Names = { readonly champions: readonly { id: number; alias: string; name: string }[]; readonly queues: readonly { id: number; name: string }[] }
 export type Row = { readonly key: string; readonly recordId: string | null; readonly startedAt: number; readonly championId: number | null; readonly champion: string
   readonly result: 'win' | 'loss' | 'remake' | 'unknown'; readonly scores: Scores; readonly durationSeconds: number; readonly queue: string; readonly hasVideo: boolean; readonly starred: boolean }
-export const newMatches: (page: readonly unknown[], knownIds: ReadonlySet<number>) => { readonly fresh: readonly unknown[]; readonly done: boolean }
+export const newMatchIds: (page: unknown, knownIds: ReadonlySet<number>) => readonly number[]
 export const listRows: (matches: readonly StoredMatch[], records: readonly GameRecord[], names: Names, recordsWithVideo: ReadonlySet<string>) => readonly Row[]
 ```
 
-- [ ] **Step 1:** Write failing tests using `matches-page.json`:
+- [ ] **Step 1:** Write failing tests using `matches-page.json` and `match-detail.json`:
 
 ```ts
 test('row has champion, result, KDA, CS, duration, queue and date', …)  // CS = totalMinionsKilled + neutralMinionsKilled
@@ -471,11 +471,11 @@ test('one recording never links to two matches', …)
 test('a recording without a match has result unknown', …)
 test('a match keeps the player of the account that stored it', …)        // ten participants, two accounts
 test('an unreadable match is skipped', …)
-test('an empty page and a page of known matches end the first fetch', …)
+test('newMatchIds skips known and unreadable entries', …)
 ```
 
 - [ ] **Step 2:** Run `npm test`. Expected: FAIL. Implement. The player is the only participant, or the one whose identity has the stored `puuid`.
-- [ ] **Step 3:** Add the actions: store each match as `matches/<gameId>.json`. When the client opens and 30 s after a recording ends, fetch the 20 newest. If the just-recorded game is missing, retry every 60 s, up to 10 times. When `matches/` has nothing for this `puuid`, fetch all pages. Cache `champion-summary.json`, `queues.json` and champion icons in `assets/`, and refresh the two JSON files once per app start.
+- [ ] **Step 3:** Add the actions: store each match as `matches/<gameId>.json`. When the client opens and 30 s after a recording ends, fetch the 20 newest, then the detail of each new one. If the just-recorded game is missing, retry every 60 s, up to 10 times. Cache `champion-summary.json`, `queues.json` and champion icons in `assets/`, and refresh the two JSON files once per app start.
 - [ ] **Step 4:** Fetching runs beside the main loop and never delays a tick. A failure goes to the log only.
 - [ ] **Step 5:** Run `npm test` and `npm run check`. Expected: PASS. Run once with the client open. Expected: one file per match. Commit.
 
