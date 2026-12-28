@@ -1,0 +1,53 @@
+import type { Settings } from '../data/defaults.ts'
+import { objectiveTags, type TagKind } from '../data/event-tags.ts'
+import type { GameEvent, GameRecord } from '../data/types.ts'
+import { locate } from './sync.ts'
+
+export type Tag = { readonly kind: TagKind; readonly label: string; readonly atMs: number }
+export type Bookmark = { readonly part: number; readonly startMs: number; readonly endMs: number; readonly tags: readonly Tag[] }
+export type BookmarkRules = Pick<Settings, 'fight' | 'ultimate' | 'iconReady'>
+
+type TagName = Pick<Tag, 'kind' | 'label'>
+
+const nameTag = (event: GameEvent, isMe: (name: unknown) => boolean): TagName | null => {
+  const isAssist = Array.isArray(event['Assisters']) && event['Assisters'].some(isMe)
+  if (event.EventName === 'ChampionKill') {
+    if (isMe(event['KillerName'])) return { kind: 'kill', label: `Killed ${event['VictimName']}` }
+    if (isMe(event['VictimName'])) return { kind: 'death', label: `Died to ${event['KillerName']}` }
+    return isAssist ? { kind: 'assist', label: `Assist on ${event['VictimName']}` } : null
+  }
+  const objective = objectiveTags.get(event.EventName)
+  if (!objective || (objective.onlyWithMe && !isAssist && !isMe(event['KillerName']))) return null
+  const label = objective.kind === 'dragon' && event['DragonType'] ? `${event['DragonType']} dragon` : objective.label
+  return { kind: objective.kind, label }
+}
+
+/** Length of a video part. The clock helps when the app stopped before it saved the final length. */
+const partLength = (record: GameRecord, part: number): number => Math.max(
+  0,
+  ...record.parts.filter(video => video.part === part).map(video => video.durationMs),
+  record.clock.findLast(sample => sample.part === part)?.videoMs ?? 0,
+)
+
+const addToMerged = (merged: readonly Bookmark[], next: Bookmark): readonly Bookmark[] => {
+  const last = merged.at(-1)
+  if (!last || last.part !== next.part || next.startMs > last.endMs) return [...merged, next]
+  return [...merged.slice(0, -1), { ...last, endMs: Math.max(last.endMs, next.endMs), tags: [...last.tags, ...next.tags] }]
+}
+
+export const calculateBookmarks = (record: GameRecord, rules: BookmarkRules): readonly Bookmark[] => {
+  const isMe = (name: unknown): boolean => typeof name === 'string' && record.myNames.includes(name)
+
+  const single = record.events.flatMap((event): readonly Bookmark[] => {
+    const tag = nameTag(event, isMe)
+    const place = tag && locate(event.EventTime, record.clock)
+    if (!tag || !place) return []
+    const startMs = Math.max(0, place.videoMs - rules.fight.beforeMs)
+    const endMs = Math.min(partLength(record, place.part), place.videoMs + rules.fight.afterMs)
+    return startMs < endMs ? [{ part: place.part, startMs, endMs, tags: [{ ...tag, atMs: place.videoMs }] }] : []
+  })
+
+  return single
+    .toSorted((a, b) => a.part - b.part || a.tags[0]!.atMs - b.tags[0]!.atMs)
+    .reduce(addToMerged, [])
+}
