@@ -2,6 +2,8 @@ type Range = { readonly beforeMs: number; readonly afterMs: number }
 
 export type Settings = {
   readonly dataDir: string
+  /** New recordings go to the first folder. The others still hold earlier ones. */
+  readonly recordingsDirs: readonly string[]
   readonly leagueDir: string
   readonly obsDir: string
   readonly obsPort: number
@@ -18,7 +20,7 @@ export type Settings = {
   readonly iconReady: { readonly brightness: number; readonly saturation: number } | null
 }
 
-export const defaults: Omit<Settings, 'obsDir' | 'obsPassword'> = {
+export const defaults: Omit<Settings, 'recordingsDirs' | 'obsDir' | 'obsPassword'> = {
   dataDir: 'E:\\lol-recorder',
   leagueDir: 'C:\\Riot Games\\League of Legends',
   obsPort: 4466,

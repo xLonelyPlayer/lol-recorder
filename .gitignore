@@ -2,4 +2,5 @@ node_modules/
 vendor/
 checks/
 config.json
+config.json.tmp
 .superpowers/

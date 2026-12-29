@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { obsFiles, obsLogin } from '../src/calc/obs-setup.ts'
 import { defaults } from '../src/data/defaults.ts'
 
-const files = obsFiles({ ...defaults, obsDir: 'x', obsPassword: 'secret' })
+const files = obsFiles({ ...defaults, recordingsDirs: [], obsDir: 'x', obsPassword: 'secret' })
 const lines = (path: string) => files[path]!.split('\n')
 
 test('login value matches the protocol formula', () => assert.equal(

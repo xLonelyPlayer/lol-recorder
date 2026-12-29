@@ -4,17 +4,29 @@ import { createHistory } from './history.ts'
 import { createClient } from './io/client.ts'
 import { createGame } from './io/game.ts'
 import { createObs } from './io/obs.ts'
-import { createStore, loadSettings } from './io/store.ts'
+import { createStore, loadSettings, saveSettings } from './io/store.ts'
 import { openWindow } from './io/window.ts'
 import { createRecorder } from './recorder.ts'
 import { createPageServer } from './server.ts'
+import type { StorageSettings } from './calc/storage.ts'
+import { createStorage } from './storage.ts'
 
-const settings = await loadSettings(join(import.meta.dirname, '..'))
-const store = createStore(settings.dataDir)
+const projectDir = join(import.meta.dirname, '..')
+const settings = await loadSettings(projectDir)
+/** The page can change folder and maximum while the recorder runs, so they are asked for each time. */
+let current: StorageSettings = settings
+const store = createStore(settings.dataDir, () => current.recordingsDirs)
+const storage = createStorage({
+  store, minFreeBytes: settings.minFreeBytes, current: () => current,
+  save: async next => {
+    await saveSettings(projectDir, next)
+    current = next
+  },
+})
 const client = createClient(settings.leagueDir)
 const history = createHistory({ client, store })
 const recorder = createRecorder({
-  game: createGame(), client, obs: createObs(settings), store, settings, now: Date.now,
+  game: createGame(), client, obs: createObs(settings), store, settings, cleanupLimitBytes: () => current.cleanupLimitBytes, now: Date.now,
 })
 
 const stopping = new AbortController()
@@ -26,7 +38,7 @@ const showWindow = async (): Promise<void> => {
 }
 
 // The port also makes sure that only one recorder runs.
-createPageServer({ store, settings, status: recorder.status, stop: () => stopping.abort() })
+createPageServer({ store, storage, settings, status: recorder.status, stop: () => stopping.abort() })
   .once('error', async (error: NodeJS.ErrnoException) => {
     if (error.code !== 'EADDRINUSE') throw error
     console.log(`The recorder is already running: ${pageUrl}`)

@@ -31,15 +31,26 @@ main > .quiet { margin-bottom: 1.25rem; }
 body { display: grid; grid-template: auto minmax(0, 1fr) / 16.5rem minmax(0, 1fr) 23rem; height: 100vh; }
 nav, main, aside { overflow-y: auto; scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
 
-header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .25rem 2rem; align-items: center; padding: .75rem 1.5rem; background: var(--raised); }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; padding: .75rem 1.5rem; background: var(--raised); }
 #status::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .6em; border-radius: 50%; background: var(--line); }
 #status[data-phase="clientOpen"]::before { background: var(--help); }
 #status[data-phase="recording"]::before { background: var(--bad); }
-#status[data-phase="offline"] ~ #stop { visibility: hidden; }
-#warnings { color: var(--gold); }
-#stop, .small, .star { padding: .1rem .6rem; border: 1px solid var(--line); border-radius: .25rem; font-size: .875rem; line-height: 1.3; }
-#stop { margin-left: auto; padding: .15rem .75rem; font-size: 1rem; }
-#stop:hover, .small:hover, .star:hover { border-color: var(--gold); }
+#status[data-phase="offline"] ~ button { visibility: hidden; }
+#warnings { margin: 0 auto 0 1rem; color: var(--gold); }
+header button, dialog button, .small, .star { padding: .1rem .6rem; border: 1px solid var(--line); border-radius: .25rem; font-size: .875rem; line-height: 1.3; }
+header button, dialog button { padding: .15rem .75rem; font-size: 1rem; }
+header button:hover, dialog button:hover, .small:hover, .star:hover { border-color: var(--gold); }
+
+/* Settings */
+dialog { width: min(34rem, calc(100vw - 2rem)); margin: auto; padding: 1.5rem; border: 1px solid var(--line); border-radius: .5rem; color: var(--text); background: var(--raised); }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+dialog label { display: block; margin-top: 1.25rem; font-weight: 600; }
+dialog input { width: 100%; margin: .25rem 0; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .25rem; font: inherit; color: inherit; background: var(--ground); }
+dialog input[type="number"] { width: 8rem; }
+dialog .quiet { font-size: .9375rem; }
+#usage { margin-top: 1.25rem; }
+#settings-problem { min-height: 1.5rem; margin-block: .5rem; color: var(--bad); }
+#save-settings { color: var(--ground); background: var(--gold); border-color: var(--gold); }
 
 .picture { display: inline-block; flex: none; width: 1.75rem; height: 1.75rem; border-radius: .2rem; background: var(--raised); vertical-align: middle; }
 .picture.champion { border-radius: 50%; }

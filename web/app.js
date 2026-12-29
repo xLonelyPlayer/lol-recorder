@@ -1,5 +1,6 @@
-import { $, createPicture, element, toClock, toDate } from './elements.js'
+import { $, createPicture, element, fetchJson, toClock, toDate } from './elements.js'
 import { createMatch, resultTexts } from './match.js'
+import { openSettings } from './settings.js'
 import { createRecording } from './video.js'
 
 // --- Calculations ---
@@ -11,12 +12,6 @@ const toGold = gold => gold == null ? 'No gold data' : `${gold.toLocaleString()}
 const toDetails = row => `${resultTexts[row.result]}, ${row.queue}, ${toDate(row.startedAt)}`
 
 // --- Actions ---
-
-const fetchJson = async (path, options) => {
-  const response = await fetch(path, options)
-  if (!response.ok) throw new Error(await response.text())
-  return response.json()
-}
 
 const createStarButton = row => {
   const button = element('button', {
@@ -131,6 +126,7 @@ $('stop').onclick = async () => {
   $('status').textContent = 'Stopping'
 }
 
+$('open-settings').onclick = openSettings
 window.onhashchange = showGame
 await refreshStatus()
 await showGame()
