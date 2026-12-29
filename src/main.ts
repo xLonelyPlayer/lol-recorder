@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createHistory } from './history.ts'
+import { createCapture } from './io/capture.ts'
 import { createClient } from './io/client.ts'
 import { createGame } from './io/game.ts'
 import { createObs } from './io/obs.ts'
@@ -25,8 +26,9 @@ const storage = createStorage({
 })
 const client = createClient(settings.leagueDir)
 const history = createHistory({ client, store })
+const obs = settings.recorder === 'own' ? createCapture(settings, message => store.log(message).catch(() => undefined)) : createObs(settings)
 const recorder = createRecorder({
-  game: createGame(), client, obs: createObs(settings), store, settings, cleanupLimitBytes: () => current.cleanupLimitBytes, onlyEvents: () => current.onlyEvents, now: Date.now,
+  game: createGame(), client, obs, store, settings, cleanupLimitBytes: () => current.cleanupLimitBytes, onlyEvents: () => current.onlyEvents, now: Date.now,
 })
 
 const stopping = new AbortController()

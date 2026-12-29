@@ -1,6 +1,6 @@
 import { open, rename, rm, type FileHandle } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { mostHeaderBytes, planCut, readHeader, readMovie, type Cut, type Header } from '../calc/mp4.ts'
+import { longHeader, mostHeaderBytes, planCut, readHeader, readMovie, type Cut, type Header } from '../calc/mp4.ts'
 import type { Clip } from '../data/types.ts'
 
 type Place = Header & { readonly start: number }
@@ -8,7 +8,7 @@ type Source = { readonly places: ReadonlyMap<string, Place>; readonly index: Buf
 
 const copyBytes = 8 * 2 ** 20
 
-const readAt = async (file: FileHandle, start: number, bytes: number): Promise<Buffer> => {
+export const readAt = async (file: FileHandle, start: number, bytes: number): Promise<Buffer> => {
   const { buffer, bytesRead } = await file.read(Buffer.alloc(bytes), 0, bytes, start)
   return buffer.subarray(0, bytesRead)
 }
@@ -39,11 +39,7 @@ const waitForSource = async (file: FileHandle, waitMs: number): Promise<Source> 
 }
 
 const writeCut = async (from: FileHandle, to: FileHandle, type: Buffer, { copies, dataBytes, index }: Cut): Promise<void> => {
-  const dataHeader = Buffer.alloc(mostHeaderBytes)
-  dataHeader.writeUInt32BE(1, 0)
-  dataHeader.write('mdat', 4, 'latin1')
-  dataHeader.writeBigUInt64BE(BigInt(dataBytes + mostHeaderBytes), 8)
-  await to.appendFile(Buffer.concat([type, dataHeader]))
+  await to.appendFile(Buffer.concat([type, longHeader('mdat', dataBytes + mostHeaderBytes)]))
   const buffer = Buffer.allocUnsafe(copyBytes)
   for (const copy of copies) {
     for (let done = 0; done < copy.bytes;) {

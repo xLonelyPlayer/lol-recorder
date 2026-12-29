@@ -50,10 +50,10 @@ export const boxesIn = (bytes: Buffer): readonly Box[] => {
   return boxes
 }
 
-const findBox = (bytes: Buffer, ...path: readonly string[]): Buffer | null =>
+export const findBox = (bytes: Buffer, ...path: readonly string[]): Buffer | null =>
   path.reduce<Buffer | null>((inside, type) => inside && (boxesIn(inside).find(box => box.type === type)?.body ?? null), bytes)
 
-const needBox = (bytes: Buffer, ...path: readonly string[]): Buffer => {
+export const needBox = (bytes: Buffer, ...path: readonly string[]): Buffer => {
   const body = findBox(bytes, ...path)
   if (!body) throw new Error(`The video index has no ${path.join('/')}`)
   return body
@@ -66,6 +66,15 @@ const u32 = (...values: readonly number[]): Buffer => {
 }
 const toBox = (type: string, ...parts: readonly Buffer[]): Buffer =>
   Buffer.concat([u32(8 + parts.reduce((sum, part) => sum + part.length, 0)), Buffer.from(type, 'latin1'), ...parts])
+
+/** Header of a box that may be longer than 4 GB. */
+export const longHeader = (type: string, bytes: number): Buffer => {
+  const header = Buffer.alloc(mostHeaderBytes)
+  header.writeUInt32BE(1, 0)
+  header.write(type, 4, 'latin1')
+  header.writeBigUInt64BE(BigInt(bytes), 8)
+  return header
+}
 
 // --- Reading ---
 
@@ -159,8 +168,8 @@ const toSampleTable = (old: Buffer, chunks: readonly Chunk[]): Buffer => {
   return toBox('stbl',
     toBox('stsd', needBox(old, 'stsd')),
     toTable('stts', toRuns(samples.map(sample => sample.ticks))),
-    ...(findBox(old, 'stss') ? [toTable('stss', samples.flatMap((sample, index) => sample.isKey ? [[index + 1]] : []))] : []),
-    ...(shiftBox ? [toTable('ctts', toRuns(samples.map(sample => sample.shift >>> 0)), shiftBox[0])] : []),
+    ...(findBox(old, 'stss') || samples.some(sample => !sample.isKey) ? [toTable('stss', samples.flatMap((sample, index) => sample.isKey ? [[index + 1]] : []))] : []),
+    ...(shiftBox || samples.some(sample => sample.shift !== 0) ? [toTable('ctts', toRuns(samples.map(sample => sample.shift >>> 0)), shiftBox?.[0] ?? 1)] : []),
     toTable('stsc', newSizes),
     toBox('stsz', u32(0, 0, samples.length, ...samples.map(sample => sample.size))),
     toTable('co64', chunks.map(({ offset }) => [Math.floor(offset / 2 ** 32), offset % 2 ** 32])))
@@ -198,9 +207,26 @@ const toIndex = (movie: Movie, chunksOf: ReadonlyMap<Track, readonly Chunk[]>): 
   }
   const tracks = [...movie.tracks]
   return toBox('moov', rebuild(movie.body, box => {
+    // It says that pieces follow, and none do.
+    if (box.type === 'mvex') return Buffer.alloc(0)
     if (box.type === 'mvhd') return toBox('mvhd', withNumber(box.body, Math.max(...tracks.map(lengthOf)), 16, 24))
     return box.type === 'trak' ? toTrack(tracks.find(track => track.box === box.body || track.box.equals(box.body))!) : box.whole
   }))
+}
+
+/** Index for data that stays where it is. */
+export const wholeIndex = (movie: Movie): Buffer => {
+  const toChunks = (samples: readonly Sample[]): readonly Chunk[] => {
+    const chunks: { offset: number; samples: Sample[] }[] = []
+    let end = -1
+    for (const sample of samples) {
+      if (sample.offset === end) chunks.at(-1)!.samples.push(sample)
+      else chunks.push({ offset: sample.offset, samples: [sample] })
+      end = sample.offset + sample.size
+    }
+    return chunks
+  }
+  return toIndex(movie, new Map(movie.tracks.map(track => [track, toChunks(track.samples)])))
 }
 
 // --- Cutting ---

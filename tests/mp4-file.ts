@@ -57,3 +57,35 @@ export const mp4File = ({ seconds, fps = 60, keyEvery = 30, wide = false }: Opti
   const header = wide ? Buffer.concat([u32(1), Buffer.from('mdat'), u32(0, data.length + 16)]) : Buffer.concat([u32(data.length + 8), Buffer.from('mdat')])
   return Buffer.concat([type, header, data, index])
 }
+
+/** The same small video, but written in pieces of one second like a recording that is still running. */
+export const piecesFile = ({ seconds, fps = 60, hole = 0 }: { readonly seconds: number; readonly fps?: number; readonly hole?: number }): Buffer => {
+  const track = (id: number, kind: 'vide' | 'soun', timescale: number): Buffer => box('trak',
+    box('tkhd', u32(3, 0, 0, id, 0, 0), Buffer.alloc(60)),
+    box('mdia',
+      box('mdhd', u32(0, 0, 0, timescale, 0, 0)),
+      box('hdlr', u32(0, 0), Buffer.from(kind), Buffer.alloc(13)),
+      box('minf', box('stbl',
+        box('stsd', u32(0, 1), box(kind === 'vide' ? 'hvc1' : 'mp4a', Buffer.from(`how to decode ${kind}`))),
+        table('stts', []), table('stsc', []), box('stsz', u32(0, 0, 0)), table('stco', [])))))
+  const start = Buffer.concat([
+    box('ftyp', Buffer.from('iso5'), u32(512)),
+    box('moov', box('mvhd', u32(0, 0, 0, 1000, 0), Buffer.alloc(80)), track(1, 'vide', fps), track(2, 'soun', soundRate),
+      box('mvex', box('trex', u32(0, 1, 1, 1, 0, 0x10000)), box('trex', u32(0, 2, 1, soundTicks, 0, 0)))),
+  ])
+  const soundsUntil = (second: number): number => Math.round(second * soundRate / soundTicks)
+  const numbers = (from: number, to: number): readonly number[] => Array.from({ length: to - from }, (_, i) => from + i)
+  const piece = (second: number): Buffer => {
+    const pictures = numbers(second * fps, (second + 1) * fps).map(i => Buffer.from(pictureText(i)))
+    const sounds = numbers(soundsUntil(second), soundsUntil(second + 1)).map(i => Buffer.from(soundText(i)))
+    const pictureBytes = pictures.reduce((sum, picture) => sum + picture.length, 0)
+    const header = (dataStart: number): Buffer => box('moof',
+      box('mfhd', u32(0, second + 1)),
+      box('traf', box('tfhd', u32(0x20000, 1)), box('tfdt', u32(0, second * fps + (second > 0 ? hole : 0))),
+        box('trun', u32(0x205, pictures.length, dataStart, 0), ...pictures.map(picture => u32(picture.length)))),
+      box('traf', box('tfhd', u32(0x20000, 2)), box('tfdt', u32(0, soundsUntil(second) * soundTicks)),
+        box('trun', u32(0x201, sounds.length, dataStart + pictureBytes), ...sounds.map(sound => u32(sound.length)))))
+    return Buffer.concat([header(header(0).length + 8), box('mdat', ...pictures, ...sounds)])
+  }
+  return Buffer.concat([start, ...numbers(0, seconds).map(piece)])
+}
