@@ -220,6 +220,23 @@ video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 .time { color: var(--quiet); font-variant-numeric: tabular-nums; }
 .tags { display: flex; flex-wrap: wrap; gap: 0 1rem; }
 
+/* Damage behind a kill, below its line */
+.fight { padding: 0 .5rem .3rem 3.75rem; font-size: .875rem; }
+.fight summary { color: var(--quiet); cursor: pointer; font-variant-numeric: tabular-nums; }
+.fight summary:hover { color: var(--text); }
+.fight[open] { padding-left: .5rem; }
+.fight[open] summary { padding-left: 3.25rem; }
+.damage { margin: .5rem 0 .75rem; }
+.damage caption { padding-inline: 0; font-weight: 600; }
+.damage :is(th, td) { padding: .1rem 0 .1rem .5rem; }
+.damage tbody tr { border: 0; cursor: auto; }
+.damage tbody tr:hover { background: none; }
+.damage tbody th { font-size: .875rem; text-align: left; }
+.damage tbody { border-top: 1px solid var(--line); }
+.damage tbody tr:first-child { font-weight: 600; }
+.damage tbody tr:first-child th { padding-left: 0; font-weight: 600; color: var(--text); }
+.damage .picture { width: 1.25rem; height: 1.25rem; margin-right: .4rem; }
+
 /* The recording covers the whole window. What is behind it keeps its place, but cannot be reached. */
 .size { display: block; margin: 0 0 .5rem auto; }
 .big-video:has(video) {

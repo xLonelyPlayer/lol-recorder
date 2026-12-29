@@ -2,7 +2,7 @@ import { $, createPicture, element, fetchJson, toClock, toDate } from './element
 import { createMatch, resultTexts } from './match.js'
 import { gamesBetween, groupGames, rangeOf, toHours, toTotals } from './periods.js'
 import { openSettings } from './settings.js'
-import { createRecording } from './video.js'
+import { createRecording, updateLists } from './video.js'
 
 // --- Calculations ---
 
@@ -12,6 +12,7 @@ const toGold = gold => gold == null ? 'No gold data' : `${gold.toLocaleString()}
 /** What the list leaves out, shown when the mouse rests on a game. */
 const toDetails = row => `${resultTexts[row.result]}, ${row.queue}, ${toDate(row.startedAt)}`
 const toCount = count => `${count} ${count === 1 ? 'game' : 'games'}`
+const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 // --- Actions ---
 
@@ -73,10 +74,12 @@ const showGame = async () => {
     const game = await fetchJson(`/api/games/${key}`)
     if (location.hash.slice(1) !== key) return // another game was picked while this one loaded
     const before = shown?.game.row.key === key ? shown : null
+    if (before && isSame(before.game, game)) return
     shown = { game, playerId: before?.playerId ?? null }
     renderMatch()
     // The numbers can arrive while the video plays, so the video stays when it did not change.
-    if (JSON.stringify(before?.game.parts) !== JSON.stringify(game.parts)) $('recording').replaceChildren(...createRecording(game))
+    if (!isSame(before?.game.parts, game.parts)) $('recording').replaceChildren(...createRecording(game))
+    else if (!isSame(before.game.bookmarks, game.bookmarks)) updateLists(game)
   } catch (error) {
     shown = null
     $('recording').replaceChildren()
@@ -85,7 +88,8 @@ const showGame = async () => {
 }
 
 const isRunning = () => shown?.game.finished === false
-const isIncomplete = () => shown?.game.finished === true && !shown.game.match?.timesMs.length
+const hasDamage = ({ kind, fight }) => fight || !['kill', 'death', 'assist'].includes(kind)
+const isIncomplete = () => shown?.game.finished === true && !(shown.game.match?.timesMs.length && shown.game.bookmarks.every(({ tags }) => tags.every(hasDamage)))
 
 const viewFields = ['period', 'grouping', 'from', 'to']
 const readView = () => Object.fromEntries(viewFields.map(id => [id, $(id).value]))

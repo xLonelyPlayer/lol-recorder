@@ -33,6 +33,10 @@ export type Store = {
   readTimeline(gameId: number): Promise<unknown | null>
   saveTimeline(gameId: number, timeline: unknown): Promise<void>
   listTimelines(): Promise<ReadonlySet<number>>
+  /** Riot's own timeline of a match, which has the damage behind each kill. Null when it is not there. */
+  readDamage(gameId: number): Promise<unknown | null>
+  saveDamage(gameId: number, timeline: unknown): Promise<void>
+  listDamage(): Promise<ReadonlySet<number>>
   /** Names and pictures from the League client. Null when it is not there yet. */
   readAsset(name: string): Promise<Buffer | null>
   saveAsset(name: string, content: Uint8Array): Promise<void>
@@ -69,6 +73,16 @@ const listFolder = async (path: string): Promise<readonly string[]> => {
   }
 }
 
+/** A folder with one JSON file for each match. */
+const createGameFiles = (path: string) => ({
+  read: (gameId: number): Promise<unknown | null> => readFile(join(path, `${gameId}.json`), 'utf8').then(JSON.parse).catch(() => null),
+  save: async (gameId: number, content: unknown): Promise<void> => {
+    await mkdir(path, { recursive: true })
+    await replaceFile(join(path, `${gameId}.json`), JSON.stringify(content))
+  },
+  list: async (): Promise<ReadonlySet<number>> => new Set((await listFolder(path)).filter(file => /^\d+\.json$/.test(file)).map(file => parseInt(file))),
+})
+
 const freeBytesAt = async (path: string): Promise<number> => {
   await mkdir(path, { recursive: true })
   const disk = await statfs(path)
@@ -78,7 +92,8 @@ const freeBytesAt = async (path: string): Promise<number> => {
 /** New games go to the first of the recording folders, earlier games are found in all of them. */
 export const createStore = (dataDir: string, recordingsDirs: () => readonly string[] = () => [join(dataDir, 'games')]): Store => {
   const matchesDir = join(dataDir, 'matches')
-  const timelinesDir = join(dataDir, 'timelines')
+  const timelines = createGameFiles(join(dataDir, 'timelines'))
+  const damage = createGameFiles(join(dataDir, 'damage'))
   const assetsDir = join(dataDir, 'assets')
   const queues = new Map<string, Promise<unknown>>()
   /** A match never changes, so each file is read once. */
@@ -167,12 +182,12 @@ export const createStore = (dataDir: string, recordingsDirs: () => readonly stri
       await mkdir(matchesDir, { recursive: true })
       await replaceFile(join(matchesDir, `${gameId}.json`), JSON.stringify(stored))
     },
-    readTimeline: gameId => readFile(join(timelinesDir, `${gameId}.json`), 'utf8').then(JSON.parse).catch(() => null),
-    saveTimeline: async (gameId, timeline) => {
-      await mkdir(timelinesDir, { recursive: true })
-      await replaceFile(join(timelinesDir, `${gameId}.json`), JSON.stringify(timeline))
-    },
-    listTimelines: async () => new Set((await listFolder(timelinesDir)).filter(file => /^\d+\.json$/.test(file)).map(file => parseInt(file))),
+    readTimeline: timelines.read,
+    saveTimeline: timelines.save,
+    listTimelines: timelines.list,
+    readDamage: damage.read,
+    saveDamage: damage.save,
+    listDamage: damage.list,
     readAsset: name => readFile(join(assetsDir, name)).catch(error => {
       if (errorCode(error) === 'ENOENT') return null
       throw error

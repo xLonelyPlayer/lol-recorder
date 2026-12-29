@@ -65,6 +65,14 @@ export const isReadable = (stored: StoredMatch): boolean => parseMatch(stored) !
 export const gameIdsOf = (matches: readonly StoredMatch[]): ReadonlySet<number> =>
   new Set(matches.map(({ match }) => fields(match)['gameId']).filter(isGameId))
 
+/** What Riot's web API calls a match: "BR1_5000". The platform is also part of an address, so odd ones are left out. */
+export type RiotMatch = { readonly gameId: number; readonly platform: string; readonly matchId: string }
+export const riotMatchesOf = (matches: readonly StoredMatch[]): readonly RiotMatch[] => matches
+  .map(({ match }) => fields(match))
+  .flatMap(({ gameId, platformId }) => isGameId(gameId) && typeof platformId === 'string' && /^\w+$/.test(platformId)
+    ? [{ gameId, platform: platformId, matchId: `${platformId}_${gameId}` }]
+    : [])
+
 /** Game IDs in the match list of the client that are not stored yet. */
 export const newMatchIds = (page: unknown, knownIds: ReadonlySet<number>): readonly number[] =>
   list(fields(fields(page)['games'])['games']).map(game => game['gameId']).filter(isGameId).filter(id => !knownIds.has(id))

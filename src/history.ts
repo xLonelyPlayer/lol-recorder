@@ -1,7 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { gameIdsOf, isReadable, listRows, newMatchIds, parseNames, type Names, type Row } from './calc/history.ts'
+import { isRiotTimeline } from './calc/fights.ts'
+import { gameIdsOf, isReadable, listRows, newMatchIds, parseNames, riotMatchesOf, type Names, type Row } from './calc/history.ts'
 import { hasFrames, iconsOf, parseThings, type Icon, type Things } from './calc/match.ts'
 import type { Client } from './io/client.ts'
+import type { Riot } from './io/riot.ts'
 import type { Store } from './io/store.ts'
 
 export type History = {
@@ -9,6 +11,7 @@ export type History = {
   sync(): Promise<void>
   /** The client needs a moment after a game until the match is in its list. */
   syncAfterGame(): Promise<void>
+  warnings(): readonly string[]
 }
 
 const tries = 10
@@ -16,6 +19,9 @@ const betweenTriesMs = 60000
 const afterGameMs = 30000
 /** The client fetches matches from a server first. That took more than 9 seconds once. */
 const serverAnswerMs = 20000
+// ponytail: the server for matches of the Americas only. Choose it by platform when an account plays elsewhere.
+const riotMatchServer = 'americas'
+const keyWarning = 'The Riot API key does not work any more. Put a new one from developer.riotgames.com into config.json to see damage in fights.'
 const championFile = 'champion-summary.json'
 const queueFile = 'queues.json'
 const itemFile = 'items.json'
@@ -36,9 +42,14 @@ export const readRows = async (store: Store): Promise<readonly Row[]> => {
   return listRows(matches, records, names, new Set(videos.map(video => video.id)))
 }
 
-export const createHistory = ({ client, store, wait = sleep }: { readonly client: Client; readonly store: Store; readonly wait?: (ms: number) => Promise<unknown> }): History => {
+export const createHistory = ({ client, riot, store, wait = sleep }: { readonly client: Client; readonly riot: Riot; readonly store: Store; readonly wait?: (ms: number) => Promise<unknown> }): History => {
   let latestRun = 0
   let hasNames = false
+  let hasBadKey = false
+  /** Games of modes that Riot does not share. Asked once in each run of the app. */
+  const refused = new Set<number>()
+  /** Riot gets a match some time after the client. */
+  const awaited = new Set<number>()
 
   const saveFromClient = async (path: string, name: string): Promise<boolean> => {
     const content = await client.getFile(path)
@@ -76,10 +87,37 @@ export const createHistory = ({ client, store, wait = sleep }: { readonly client
     }
   }
 
-  /** What the client still has to send about a game. Null when everything is stored. */
+  const isRefusal = (status: number | undefined): boolean => status === 401 || status === 403
+
+  /** One after the other, newest first. A game that Riot does not have yet is asked again at the next sync. */
+  const fetchDamage = async (isCurrent: () => boolean): Promise<void> => {
+    const known = await store.listDamage()
+    const missing = riotMatchesOf(await store.readMatches()).filter(({ gameId }) => !known.has(gameId) && !refused.has(gameId)).toSorted((a, b) => b.gameId - a.gameId)
+    awaited.clear()
+    for (const { gameId, platform, matchId } of missing) {
+      if (!isCurrent()) return
+      const answer = await riot.get(riotMatchServer, `/lol/match/v5/matches/${matchId}/timeline`)
+      // Riot refuses games of some modes with the same status as a bad key. A question that needs nothing but the key tells which it is.
+      const keyStatus = isRefusal(answer?.status) ? (await riot.get(platform.toLowerCase(), '/lol/status/v4/platform-data'))?.status : undefined
+      hasBadKey = isRefusal(keyStatus)
+      if (!answer || hasBadKey) return
+      if (keyStatus === 200) {
+        refused.add(gameId)
+        await store.log(`Riot does not share the damage of game ${gameId}`)
+      } else if (answer.status === 200 && isRiotTimeline(answer.body)) {
+        await store.saveDamage(gameId, answer.body)
+      } else {
+        awaited.add(gameId)
+        if (answer.status === 429) return
+      }
+    }
+  }
+
+  /** What the client or Riot still has to send about a game. Null when everything is stored. */
   const findGap = async (gameId: number): Promise<string | null> => {
     if (!gameIdsOf(await store.readMatches()).has(gameId)) return 'is not in the list'
-    return (await store.listTimelines()).has(gameId) ? null : 'has no timeline'
+    if (!(await store.listTimelines()).has(gameId)) return 'has no timeline'
+    return awaited.has(gameId) ? 'has no damage' : null
   }
 
   /** False when the client did not answer. It offers only the 20 newest matches. */
@@ -109,6 +147,7 @@ export const createHistory = ({ client, store, wait = sleep }: { readonly client
           await fetchNames()
           await fetchIcons()
           await fetchTimelines(() => thisRun === latestRun)
+          await fetchDamage(() => thisRun === latestRun)
           gap = expectedGameId === null ? null : await findGap(expectedGameId)
           if (gap === null) return
         }
@@ -125,5 +164,5 @@ export const createHistory = ({ client, store, wait = sleep }: { readonly client
     }
   }
 
-  return { sync: () => run(0), syncAfterGame: () => run(afterGameMs) }
+  return { sync: () => run(0), syncAfterGame: () => run(afterGameMs), warnings: () => hasBadKey ? [keyWarning] : [] }
 }

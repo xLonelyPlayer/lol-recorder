@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { createHistory } from '../src/history.ts'
 import type { Client } from '../src/io/client.ts'
+import type { Riot } from '../src/io/riot.ts'
 import { createStore } from '../src/io/store.ts'
 import { emptyRecord, temporaryFolder } from './helpers.ts'
 
@@ -14,7 +15,9 @@ const summoner = { puuid: 'puuid-0' }
 const setUp = async (t: TestContext) => {
   const dataDir = await temporaryFolder(t)
   const store = createStore(dataDir)
-  const world = { ids: [5000], up: true, asked: [] as string[], limits: new Map<string, number | undefined>(), noTimeline: [] as number[], waits: [] as number[], onWait: (_count: number) => undefined as void }
+  const world = { ids: [5000], up: true, asked: [] as string[], limits: new Map<string, number | undefined>(), noTimeline: [] as number[], waits: [] as number[], onWait: (_count: number) => undefined as void,
+    /** Status of Riot's answers: for a game, and for the question whether the key works. */
+    riotAsked: [] as string[], hasKey: true, riotStatus: (_gameId: number) => 200, keyStatus: 200 }
   const answer = (path: string): unknown => {
     world.asked.push(path)
     if (!world.up) return null
@@ -32,7 +35,14 @@ const setUp = async (t: TestContext) => {
   }
   const client: Client = { isUp: async () => world.up, gameId: async () => null, get: async (path, answerMs) => { world.limits.set(path, answerMs); return answer(path) },
     getFile: async path => { const value = answer(path); return value === null ? null : Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)) } }
-  const history = createHistory({ client, store, wait: async ms => { world.waits.push(ms); world.onWait(world.waits.length) } })
+  const riot: Riot = { get: async (server, path) => {
+    if (!world.hasKey) return null
+    world.riotAsked.push(`${server} ${path}`)
+    const gameId = Number(/_(\d+)\/timeline$/.exec(path)?.[1])
+    const status = gameId ? world.riotStatus(gameId) : world.keyStatus
+    return { status, body: status === 200 ? { info: { frames: [{ events: [] }] } } : null }
+  } }
+  const history = createHistory({ client, riot, store, wait: async ms => { world.waits.push(ms); world.onWait(world.waits.length) } })
   const record = (gameId: number, finished = true) => store.createRecord({ ...emptyRecord, id: `2026-12-28T21-04-${finished ? 10 : 20}`, gameId, finished })
   return { store, world, history, record, readLog: () => readFileSync(join(dataDir, 'log.txt'), 'utf8') }
 }
@@ -166,5 +176,102 @@ test('icons of recorded champions are fetched too, and a failure never throws', 
   await store.createRecord({ ...emptyRecord, championAlias: 'Taliyah' })
   await history.sync()
   assert.ok(await store.readAsset('champion-163.png'))
-  await createHistory({ client: { get: async () => { throw new Error('boom') } } as unknown as Client, store, wait: async () => undefined }).sync()
+  await createHistory({ client: { get: async () => { throw new Error('boom') } } as unknown as Client, riot: { get: async () => null }, store, wait: async () => undefined }).sync()
+})
+
+const damage = (asked: readonly string[]) => asked.flatMap(path => /_(\d+)\/timeline$/.exec(path)?.[1] ?? []).map(Number)
+
+test('asks Riot for the damage of each match once, newest first', async t => {
+  const { store, world, history } = await setUp(t)
+  world.ids = [5000, 5001]
+  await history.sync()
+  assert.deepEqual(world.riotAsked, ['americas /lol/match/v5/matches/TEST_5001/timeline', 'americas /lol/match/v5/matches/TEST_5000/timeline'])
+  assert.ok(await store.readDamage(5000))
+  await history.sync()
+  assert.equal(world.riotAsked.length, 2)
+  assert.deepEqual(history.warnings(), [])
+})
+
+test('without a key everything else still works, without waiting or a warning', async t => {
+  const { store, world, history, record } = await setUp(t)
+  await record(5000)
+  world.hasKey = false
+  await history.sync()
+  assert.ok(await store.readTimeline(5000))
+  assert.equal(await store.readDamage(5000), null)
+  assert.deepEqual([world.waits, history.warnings()], [[], []])
+})
+
+test('a game that Riot does not share is asked once and stops nothing', async t => {
+  const { store, world, history, record, readLog } = await setUp(t)
+  await record(5001)
+  world.ids = [5000, 5001]
+  world.riotStatus = gameId => gameId === 5001 ? 403 : 200
+  await history.sync()
+  assert.equal(await store.readDamage(5001), null)
+  assert.ok(await store.readDamage(5000))
+  await history.sync()
+  assert.deepEqual(damage(world.riotAsked), [5001, 5000])
+  assert.deepEqual([world.waits, history.warnings()], [[], []])
+  assert.match(readLog(), /Riot does not share the damage of game 5001/)
+})
+
+test('a key that stopped working gives a warning until a new one works', async t => {
+  const { store, world, history, record } = await setUp(t)
+  await record(5001)
+  world.ids = [5000, 5001]
+  world.riotStatus = () => 403
+  world.keyStatus = 403
+  await history.sync()
+  assert.deepEqual(damage(world.riotAsked), [5001]) // the others would be refused too
+  assert.deepEqual(world.waits, [])
+  assert.match(history.warnings()[0]!, /Riot API key.*config\.json/)
+  world.riotStatus = () => 200
+  await history.sync()
+  assert.deepEqual(history.warnings(), [])
+  assert.ok(await store.readDamage(5001) && await store.readDamage(5000))
+})
+
+test('after a game, asks Riot again until the match is there', async t => {
+  const { store, world, history, record, readLog } = await setUp(t)
+  await record(5000)
+  world.riotStatus = () => 404
+  world.onWait = count => { if (count === 3) world.riotStatus = () => 200 }
+  await history.syncAfterGame()
+  assert.deepEqual(world.waits, [30000, 60000, 60000])
+  assert.ok(await store.readDamage(5000))
+  await record(6000)
+  world.ids = [6000]
+  world.riotStatus = () => 0
+  await history.syncAfterGame()
+  assert.match(readLog(), /game 6000 has no damage/)
+})
+
+test('stops when Riot says that there were too many requests', async t => {
+  const { world, history } = await setUp(t)
+  world.ids = [5000, 5001, 5002]
+  world.riotStatus = () => 429
+  await history.sync()
+  assert.deepEqual(damage(world.riotAsked), [5002])
+})
+
+test('a key is called bad only when Riot refuses it, not when Riot has an outage', async t => {
+  const { world, history } = await setUp(t)
+  world.riotStatus = () => 403
+  world.keyStatus = 503
+  await history.sync()
+  assert.deepEqual(history.warnings(), [])
+  await history.sync()
+  assert.deepEqual(damage(world.riotAsked), [5000, 5000]) // still unknown, so it is asked again
+})
+
+test('the warning about the key goes away when the key is removed', async t => {
+  const { world, history } = await setUp(t)
+  world.riotStatus = () => 401
+  world.keyStatus = 401
+  await history.sync()
+  assert.equal(history.warnings().length, 1)
+  world.hasKey = false
+  await history.sync()
+  assert.deepEqual(history.warnings(), [])
 })

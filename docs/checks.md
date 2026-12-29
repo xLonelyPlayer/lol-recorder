@@ -75,3 +75,13 @@ Still open: OBS closing 30 s after the League client, and the start with Windows
 - A match has six runes per player with three values each. `/lol-game-data/assets/v1/perks.json` says in `endOfGameStatDescs` what each value means. All 1,740 runes of 31 matches had a name and readable values.
 - League's text for Lethal Tempo uses the damage as a time, so that line is left out. Celerity had the value -2147483648 twice, so negative values are left out too.
 - The small stat runes are not in the match result. ARAM: Mayhem has no runes.
+
+**Damage in fights (December 29)**
+
+- The timeline of the League client has kills without damage: 0 of 37 stored timelines had any. `/lol/match/v5/matches/BR1_<game ID>/timeline` on `americas.api.riotgames.com` has `victimDamageReceived` and `victimDamageDealt`.
+- Riot had all 35 ranked matches, back to December 27, with damage for all 2,022 kills. It refused both matches of ARAM: Mayhem with status 403.
+- A wrong key gets a refusal too. `/lol/status/v4/platform-data` on `br1.api.riotgames.com` tells the two apart: it answers 200 when the key works.
+- In both lists `participantId` is the player on the other side of the victim. In `victimDamageDealt` the `name` is the victim, not the target.
+- Slots 0 to 3 are Q, W, E and R, 64 and above are attacks. Slot 0 without a name is not always Q. It holds 5% of the damage and counts as "Other".
+- Riot also sends `victimTeamfightDamageReceived` and `...Dealt`, which reach further back. They are equal in about 85% of the kills, and the page does not use them.
+- The kill times of the live game API and of Riot differ by 13 to 70 ms in all 834 kills of 15 recordings. All 282 marks for a kill, a death or an assist found their fight.

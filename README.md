@@ -1,16 +1,17 @@
 # LoL recorder
 
-Records every League of Legends game on this PC and marks your fights in the video. No Overwolf, no ads, nothing leaves the PC.
+Records every League of Legends game on this PC and marks your fights in the video. No Overwolf, no ads. Nothing leaves the PC, unless you add a Riot API key to see the damage in fights.
 
 - Starts OBS when the League client opens, records each game from start to end, and closes OBS after the client closes.
 - Marks your kills, deaths and assists, epic monsters of either team, and turrets and inhibitors you helped to destroy.
+- Shows the damage behind each kill, death and assist: who hurt the player that died, with which spell, and what that player dealt back. It says which fights were one against one. This needs a [Riot API key](#damage-in-fights).
 - Keeps your match history: champion, duration and total gold. Open a game to see your numbers, items, and gold and CS at each minute, and your runes with what each one did. All ten players are below, also with their runes. Rest the mouse on an item, a summoner spell or a rune to read what it does, as in the game. The texts are those of the current patch, and a `?` stands for a number that only the running game knows. Click a player to put that player in the main card. "Make bigger" shows the video over the whole window, with its timeline and events. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays. Numbers and graphs need the open client for about two minutes after a game. If you close it sooner, the list says "No gold data" until the client opens again.
 - Lists the games of a period that you choose, grouped by day, week or month, each with its wins and losses.
 - Shows matches, videos and marks at <http://127.0.0.1:4747>.
 - Keeps the whole match or, if you choose so in the settings, only its events in one short video. That needs about a third of the space.
 - Deletes the oldest videos above a maximum that you choose, 300 GB at first. Games that you keep with the button are never deleted.
 
-It reads only the two local APIs that Riot provides: the live game API and the League client API. It never touches the game's memory and shows nothing in the game.
+It reads the two local APIs that Riot provides, the live game API and the League client API, and with a key also Riot's web API. It never touches the game's memory and shows nothing in the game.
 
 ## Setup
 
@@ -60,6 +61,20 @@ Everything else is in `config.json`, which the first start creates. Add only wha
 
 Marks are calculated from the stored events each time, so changing `fight` also changes old games.
 
+### Damage in fights
+
+The local APIs do not say who did which damage. Riot's web API does, but only with a key of your own:
+
+1. Sign in at <https://developer.riotgames.com>. The key on that page stops after 24 hours. Register the product there for a personal key.
+2. Add it to `config.json` as `"riotApiKey": "RGAPI-..."`. A new key counts from the next match on, without a restart.
+
+After each match the recorder asks Riot for that match, and for earlier ones that are still missing. It sends only the key and the match ID. When the key stops working, the window says so.
+
+- Riot counts only the fight that led to a death. Damage between two players who lived is not in it, and a fight without a death has none.
+- "Other" is damage that Riot sends without the name of a spell, for example from items.
+- Riot does not share every mode. ARAM: Mayhem is refused.
+- Works for accounts on servers in the Americas.
+
 ### Recording without OBS (being tested)
 
 `"recorder": "own"` in `config.json` records with the program in `src/capture` instead of OBS. It is C# source that Windows PowerShell compiles in memory at each start, so there is nothing to install and Smart App Control does not block it. It records the inside of the game window with the mouse cursor and the sound of the game, as HEVC with constant quality. `video.quality` (1 to 100) sets the quality, and the size follows from the picture: 50, the default, needed 1.6 GB for 30 minutes in a real match, 59% of what OBS needed. OBS is not needed then.
@@ -74,6 +89,7 @@ Marks are calculated from the stored events each time, so changing `fight` also 
 | `games/<start time>/game.json` | Events, scores and the link between game time and video time |
 | `matches/<game ID>.json` | Full result of each match with all ten players, as the League client sent it |
 | `timelines/<game ID>.json` | Gold, CS and more of each player at every minute, as the League client sent it |
+| `damage/<game ID>.json` | The damage behind each kill, as Riot's web API sent it, about 0.9 MB for each match |
 | `assets/` | Names and pictures of champions, items, spells and runes, and queue names, from the League client |
 | `window/` | Size, position and cache of the app window |
 | `log.txt` | What the recorder did, and every problem |

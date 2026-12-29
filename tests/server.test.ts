@@ -199,7 +199,7 @@ test('the page always fits the running recorder, also when its files change on d
 
 test('every file that the page loads is served', async t => {
   const { ask } = await setUp(t)
-  const scripts = ['app.js', 'elements.js', 'match.js', 'periods.js', 'settings.js', 'tooltip.js', 'video.js']
+  const scripts = ['app.js', 'elements.js', 'fights.js', 'match.js', 'periods.js', 'settings.js', 'tooltip.js', 'video.js']
   for (const script of scripts) {
     const { status, body } = await ask(`/${script}`)
     assert.equal(status, 200, script)
@@ -227,4 +227,18 @@ test('settings are read and changed by the page only', async t => {
     assert.ok(answer.body.length > 0)
   }
   assert.ok(!JSON.stringify(await json('/api/settings')).includes('secret'))
+})
+
+test('a kill of a recorded match says who did which damage', async t => {
+  const { store, json } = await setUp(t)
+  const match = JSON.parse(await readFile(new URL('./fixtures/match-detail.json', import.meta.url), 'utf8'))
+  const [me, victim] = [match.participantIdentities[0], match.participantIdentities[9]]
+  await store.saveMatch(1, { puuid: me.player.puuid, match: { ...match, gameId: 1 } })
+  await store.updateRecord(id, record => ({ ...record, events: [{ EventID: 1, EventName: 'ChampionKill', EventTime: 30, KillerName: 'Tester', VictimName: victim.player.gameName }] }))
+  const tagOf = async () => (await json(`/api/games/${id}`)).bookmarks[0].tags[0]
+  assert.equal((await tagOf()).fight, undefined)
+  await store.saveDamage(1, { info: { frames: [{ events: [{ type: 'CHAMPION_KILL', timestamp: 29980, killerId: me.participantId, victimId: victim.participantId,
+    victimDamageReceived: [{ basic: false, magicDamage: 70, physicalDamage: 0, trueDamage: 0, participantId: me.participantId, spellName: 'taliyahq', spellSlot: 0, type: 'OTHER' }] }] }] } })
+  const { fight } = await tagOf()
+  assert.deepEqual([fight.isDuel, fight.received.length, fight.received[0].isMe, fight.received[0].total, fight.received[0].spells[0].name], [true, 1, true, 70, 'Q'])
 })

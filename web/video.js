@@ -1,4 +1,5 @@
 import { element, toClock, toPercent } from './elements.js'
+import { createFight } from './fights.js'
 
 /** Above the line: I did well. Below: I died. On the line: objectives. */
 const laneOf = kind => ({ kill: 'above', assist: 'above', death: 'below' })[kind] ?? 'on'
@@ -6,12 +7,26 @@ const laneOf = kind => ({ kill: 'above', assist: 'above', death: 'below' })[kind
 /** Every tag gets the same run-up as the first one, also inside a long fight. */
 const startOfTag = (bookmark, tag) => Math.max(bookmark.startMs, tag.atMs - (bookmark.tags[0].atMs - bookmark.startMs))
 
+const jumpTo = (video, ms) => {
+  video.currentTime = ms / 1000
+  video.play()
+}
+
+/** Finds its video on the page, so a newer list can take the place of an older one while the video plays. */
+const createList = bookmarks => bookmarks.length === 0
+  ? element('p', { className: 'quiet' }, 'No events in this video.')
+  : element('ol', { className: 'bookmarks' }, ...bookmarks.map(bookmark => element('li', {},
+    element('button', { type: 'button', onclick: event => jumpTo(event.currentTarget.closest('section').querySelector('video'), bookmark.startMs) },
+      element('span', { className: 'time' }, toClock(bookmark.startMs)),
+      element('span', { className: 'tags' }, ...bookmark.tags.map(tag => {
+        const label = element('span', { className: 'tag' }, tag.label)
+        label.dataset.kind = tag.kind
+        return label
+      }))),
+    ...bookmark.tags.filter(tag => tag.fight).map(tag => createFight(tag.fight)))))
+
 const createPart = (recordId, { part, durationMs, bytes }, bookmarks, showNumber) => {
   const video = element('video', { controls: true, preload: 'metadata', src: `/video/${recordId}/${part}?bytes=${bytes}` })
-  const jumpTo = ms => {
-    video.currentTime = ms / 1000
-    video.play()
-  }
 
   const ranges = bookmarks.map(({ startMs, endMs }) => {
     const range = element('span', { className: 'range' })
@@ -21,7 +36,7 @@ const createPart = (recordId, { part, durationMs, bytes }, bookmarks, showNumber
   })
   const markers = bookmarks.flatMap(bookmark => bookmark.tags.map(tag => {
     const text = `${tag.label}, ${toClock(tag.atMs)}`
-    const marker = element('button', { type: 'button', className: `marker ${laneOf(tag.kind)}`, title: text, ariaLabel: text, onclick: () => jumpTo(startOfTag(bookmark, tag)) })
+    const marker = element('button', { type: 'button', className: `marker ${laneOf(tag.kind)}`, title: text, ariaLabel: text, onclick: () => jumpTo(video, startOfTag(bookmark, tag)) })
     marker.dataset.kind = tag.kind
     marker.style.left = toPercent(tag.atMs, durationMs)
     return marker
@@ -29,20 +44,11 @@ const createPart = (recordId, { part, durationMs, bytes }, bookmarks, showNumber
   const playhead = element('span', { className: 'playhead' })
   video.ontimeupdate = () => { playhead.style.left = toPercent(video.currentTime * 1000, durationMs) }
 
-  const list = bookmarks.map(bookmark => element('li', {},
-    element('button', { type: 'button', onclick: () => jumpTo(bookmark.startMs) },
-      element('span', { className: 'time' }, toClock(bookmark.startMs)),
-      element('span', { className: 'tags' }, ...bookmark.tags.map(tag => {
-        const label = element('span', { className: 'tag' }, tag.label)
-        label.dataset.kind = tag.kind
-        return label
-      })))))
-
-  return element('section', {},
+  return element('section', { id: `part-${part}` },
     ...(showNumber ? [element('h2', {}, `Part ${part}`)] : []),
     video,
     element('div', { className: 'timeline' }, ...ranges, playhead, ...markers),
-    bookmarks.length > 0 ? element('ol', { className: 'bookmarks' }, ...list) : element('p', { className: 'quiet' }, 'No events in this video.'))
+    createList(bookmarks))
 }
 
 /** The size is kept on the page, not in the button, so it stays when the recording is drawn again. */
@@ -55,7 +61,12 @@ const createSizeButton = () => {
   return button
 }
 
+const ofPart = (bookmarks, { part }) => bookmarks.filter(bookmark => bookmark.part === part)
+
+/** The damage of a fight comes some time after the game. The videos stay as they are, maybe one is playing. */
+export const updateLists = ({ parts, bookmarks }) => parts.forEach(part => document.querySelector(`#part-${part.part} > :last-child`).replaceWith(createList(ofPart(bookmarks, part))))
+
 /** Everything about the recording of a game: video, timeline and events for each part. */
 export const createRecording = ({ row, parts, bookmarks }) => parts.length > 0
-  ? [createSizeButton(), ...parts.map(part => createPart(row.recordId, part, bookmarks.filter(bookmark => bookmark.part === part.part), parts.length > 1))]
+  ? [createSizeButton(), ...parts.map(part => createPart(row.recordId, part, ofPart(bookmarks, part), parts.length > 1))]
   : [element('p', { className: 'quiet' }, row.recordId === null ? 'This match was not recorded.' : 'The video of this game was deleted to make room.')]
