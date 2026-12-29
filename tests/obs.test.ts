@@ -21,7 +21,7 @@ test('an OBS that runs but does not answer is ended before a new one starts', { 
   const ended = once(hung, 'exit')
   try {
     await once(hung, 'spawn')
-    const obs = createObs({ ...defaults, obsDir, obsPort: 1, obsPassword: 'x' }, { startMs: 500, closeMs: 500 })
+    const obs = createObs({ ...defaults, recordingsDirs: [], obsDir, obsPort: 1, obsPassword: 'x' }, { startMs: 500, closeMs: 500 })
     await assert.rejects(obs.start(), /OBS: start took longer/)
     assert.notEqual(hung.exitCode ?? hung.signalCode, null, 'the hung process is still running')
   } finally {
@@ -63,11 +63,11 @@ test('waits until OBS has loaded its scenes', { timeout: 10000 }, async t => {
     if (asked.length <= 2) return { code: 207 } // not ready
     return { data: { scenes: [{ sceneName: 'game' }], inputs: [{ inputName: 'game-window' }, { inputName: 'game-audio' }] } }
   })
-  await createObs({ ...defaults, obsDir: '', obsPort, obsPassword: 'x' }).start()
+  await createObs({ ...defaults, recordingsDirs: [], obsDir: '', obsPort, obsPassword: 'x' }).start()
   assert.equal(asked.at(-1), 'SetCurrentProgramScene')
 })
 
 test('another problem of OBS is reported at once', { timeout: 10000 }, async t => {
   const obsPort = await startFakeObs(t, () => ({ code: 500 }))
-  await assert.rejects(createObs({ ...defaults, obsDir: '', obsPort, obsPassword: 'x' }).start(), /GetSceneList failed \(500\)/)
+  await assert.rejects(createObs({ ...defaults, recordingsDirs: [], obsDir: '', obsPort, obsPassword: 'x' }).start(), /GetSceneList failed \(500\)/)
 })

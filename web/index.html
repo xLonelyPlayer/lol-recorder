@@ -14,10 +14,26 @@
   <header>
     <p id="status" role="status">Connecting</p>
     <ul id="warnings" role="alert"></ul>
+    <button id="open-settings" type="button">Settings</button>
     <button id="stop" type="button">Stop recorder</button>
   </header>
   <nav aria-label="Games"><ul id="games"></ul></nav>
   <main id="match"></main>
   <aside id="recording" aria-label="Recording"></aside>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form>
+      <h2 id="settings-title">Settings</h2>
+      <label for="folder">Folder for recordings</label>
+      <input id="folder" required autocomplete="off" spellcheck="false" aria-describedby="folder-help">
+      <p id="folder-help" class="quiet">New games are saved here. Earlier videos stay where they are and still show in the list.</p>
+      <label for="limit">Maximum storage in GB</label>
+      <input id="limit" type="number" required min="10" step="any" aria-describedby="limit-help">
+      <p id="limit-help" class="quiet">Above it, the oldest videos are deleted after each game. Kept videos and match numbers stay.</p>
+      <p id="usage" class="quiet"></p>
+      <p id="settings-problem" role="alert"></p>
+      <button id="save-settings">Save</button>
+      <button id="close-settings" type="button">Cancel</button>
+    </form>
+  </dialog>
 </body>
 </html>

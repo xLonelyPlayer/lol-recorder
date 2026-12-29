@@ -13,14 +13,15 @@ import type { GameRecord } from './data/types.ts'
 import { iconFile, readNames, readRows, readThings } from './history.ts'
 import type { Store } from './io/store.ts'
 import type { Status } from './recorder.ts'
+import type { Storage } from './storage.ts'
 
-type Deps = { readonly store: Store; readonly settings: Settings; readonly status: () => Status; readonly stop: () => void; readonly webDir?: string }
+type Deps = { readonly store: Store; readonly storage: Storage; readonly settings: Settings; readonly status: () => Status; readonly stop: () => void; readonly webDir?: string }
 
 const defaultWebDir = join(import.meta.dirname, '..', 'web')
 /** Only these files are served, so a path can never lead out of the folder. */
 const pageFiles: ReadonlyMap<string, readonly [file: string, type: string]> = new Map<string, readonly [string, string]>([
   ['/', ['index.html', 'text/html; charset=utf-8']],
-  ...['app', 'elements', 'match', 'video'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']] as const),
+  ...['app', 'elements', 'match', 'settings', 'video'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']] as const),
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/icon.ico', ['icon.ico', 'image/x-icon']],
 ])
@@ -73,7 +74,7 @@ const sendVideo = async (request: IncomingMessage, response: ServerResponse, pat
 }
 
 /** Page and data for the browser on this PC. The caller must listen on 127.0.0.1 only. */
-export const createPageServer = ({ store, settings, status, stop, webDir = defaultWebDir }: Deps): Server => {
+export const createPageServer = ({ store, storage, settings, status, stop, webDir = defaultWebDir }: Deps): Server => {
   // Read once, like the code of the recorder. A newer page would not fit an older recorder that still runs.
   const page = new Map([...pageFiles].map(([path, [file, type]]) => [path, { content: readFileSync(join(webDir, file)), type }]))
 
@@ -120,6 +121,10 @@ export const createPageServer = ({ store, settings, status, stop, webDir = defau
       response.once('finish', stop)
       return sendJson(response, { stopping: true })
     }
+    if (request.method === 'POST' && path === '/api/settings') {
+      const result = await storage.change(await readJson(request))
+      return 'problem' in result ? send(response, 400, result.problem) : sendJson(response, result)
+    }
     if (request.method === 'POST' && area === 'api' && second === 'games' && fourth === 'star' && rest.length === 0) {
       const body = await readJson(request) as { readonly starred?: unknown } | null
       const record = await findRecord(third)
@@ -134,6 +139,7 @@ export const createPageServer = ({ store, settings, status, stop, webDir = defau
     const pageFile = page.get(path)
     if (pageFile) return send(response, 200, pageFile.content, pageFile.type)
     if (path === '/api/status') return sendJson(response, status())
+    if (path === '/api/settings') return sendJson(response, await storage.describe())
     if (path === '/api/games') return sendJson(response, await readRows(store))
     if (area === 'api' && second === 'games' && fourth === undefined) {
       const game = await describeGame(third)

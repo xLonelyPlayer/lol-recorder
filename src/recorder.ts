@@ -1,4 +1,4 @@
-import { videosToDelete } from './calc/cleanup.ts'
+import { idsToKeep, videosToDelete } from './calc/cleanup.ts'
 import { averageColor } from './calc/picture.ts'
 import { lastPart, newRecord, withNextPart, withProgress } from './calc/record.ts'
 import { nextSession, recordToAdopt, recordToContinue, type Command, type SessionState } from './calc/session.ts'
@@ -17,6 +17,8 @@ export type Deps = {
   readonly obs: Obs
   readonly store: Store
   readonly settings: Settings
+  /** Asked after each game, because the page can change it. */
+  readonly cleanupLimitBytes: () => number
   readonly now: () => number
 }
 export type Status = { readonly phase: SessionState['phase']; readonly warnings: readonly string[] }
@@ -39,7 +41,7 @@ const hudVisibleFromSeconds = 60
 /** What happened so far for the running game. Not stored: after a restart, doing these things again does no harm. */
 const freshProgress = (now: number) => ({ savedAt: 0, pictureAt: now, darkPictures: 0, hasHud: false, hasUnexpected: false, loggedEvents: new Set<string>() as ReadonlySet<string> })
 
-export const createRecorder = ({ game, client, obs, store, settings, now }: Deps): Recorder => {
+export const createRecorder = ({ game, client, obs, store, settings, cleanupLimitBytes, now }: Deps): Recorder => {
   let state: SessionState = { phase: 'idle' }
   let current: GameRecord | null = null
   let progress = freshProgress(0)
@@ -102,15 +104,13 @@ export const createRecorder = ({ game, client, obs, store, settings, now }: Deps
 
   const cleanUp = async (recordedId: string): Promise<void> => {
     const [records, videos] = await Promise.all([store.readRecords(), store.listVideos()])
-    // A game.json that cannot be read may belong to a starred game, so only readable records lose videos.
-    const deletable = new Set(records.filter(record => !record.starred && record.id !== recordedId).map(record => record.id))
-    const keep = new Set(videos.map(video => video.id).filter(id => !deletable.has(id)))
-    const { remove, overLimit } = videosToDelete(videos, keep, settings.cleanupLimitBytes)
+    const limitBytes = cleanupLimitBytes()
+    const { remove, overLimit } = videosToDelete(videos, idsToKeep(records, videos, recordedId), limitBytes)
     for (const { id, file } of remove) {
       const result = await store.deleteVideo(id, file).then(() => 'Deleted', error => `Could not delete (${error.message})`)
       await log(`${result} ${id}/${file} to stay below the size limit`)
     }
-    await report('cleanup', overLimit ? `Videos use more than ${settings.cleanupLimitBytes / 1e9} GB. Remove some stars to make room.` : null)
+    await report('cleanup', overLimit ? `Videos use more than ${limitBytes / 1e9} GB. Remove some stars to make room.` : null)
   }
 
   const finish = async ({ videoMs }: Pick<Seen, 'videoMs'>): Promise<void> => {

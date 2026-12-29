@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { appendFile, mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { isRecordId, isVideoName } from '../calc/record.ts'
 import { withDefaults } from '../calc/settings.ts'
+import type { StorageSettings } from '../calc/storage.ts'
 import type { StoredMatch } from '../calc/history.ts'
 import { defaults, type Settings } from '../data/defaults.ts'
 import type { GameRecord } from '../data/types.ts'
@@ -18,7 +20,10 @@ export type Store = {
   saveFile(id: string, name: string, content: Uint8Array | string): Promise<void>
   listVideos(): Promise<readonly StoredVideo[]>
   deleteVideo(id: string, file: string): Promise<void>
+  /** Room on the drive that gets the next recording. */
   freeBytes(): Promise<number>
+  /** Creates a folder for recordings, makes sure that files can be written there, and tells how much room it has. */
+  prepareFolder(path: string): Promise<number>
   readMatches(): Promise<readonly StoredMatch[]>
   saveMatch(gameId: number, stored: StoredMatch): Promise<void>
   /** What each player had at each minute, exactly as the League client sent it. Null when it is not there yet. */
@@ -61,8 +66,14 @@ const listFolder = async (path: string): Promise<readonly string[]> => {
   }
 }
 
-export const createStore = (dataDir: string): Store => {
-  const gamesDir = join(dataDir, 'games')
+const freeBytesAt = async (path: string): Promise<number> => {
+  await mkdir(path, { recursive: true })
+  const disk = await statfs(path)
+  return disk.bavail * disk.bsize
+}
+
+/** New games go to the first of the recording folders, earlier games are found in all of them. */
+export const createStore = (dataDir: string, recordingsDirs: () => readonly string[] = () => [join(dataDir, 'games')]): Store => {
   const matchesDir = join(dataDir, 'matches')
   const timelinesDir = join(dataDir, 'timelines')
   const assetsDir = join(dataDir, 'assets')
@@ -72,7 +83,8 @@ export const createStore = (dataDir: string): Store => {
 
   const folder = (id: string): string => {
     if (!isRecordId(id)) throw new Error(`Not a record ID: ${id}`)
-    return join(gamesDir, id)
+    const [newest, ...earlier] = recordingsDirs().map(path => join(path, id))
+    return [newest!, ...earlier].find(existsSync) ?? newest!
   }
   const recordFile = (id: string) => join(folder(id), 'game.json')
   const readRecord = async (id: string) => JSON.parse(await readFile(recordFile(id), 'utf8')) as GameRecord
@@ -84,6 +96,10 @@ export const createStore = (dataDir: string): Store => {
     return next
   }
 
+  /** A drive that is not connected has no games. */
+  const listIds = async (): Promise<readonly string[]> =>
+    [...new Set((await Promise.all(recordingsDirs().map(listFolder))).flat().filter(isRecordId))].toSorted()
+
   const log = async (message: string): Promise<void> => {
     await mkdir(dataDir, { recursive: true })
     const path = join(dataDir, 'log.txt')
@@ -94,13 +110,13 @@ export const createStore = (dataDir: string): Store => {
 
   // ponytail: reads every game on each call. Add an index file when the list gets slow.
   const readRecords = async (): Promise<readonly GameRecord[]> => {
-    const ids = (await listFolder(gamesDir)).filter(isRecordId).toSorted().toReversed()
+    const ids = (await listIds()).toReversed()
     const records = await Promise.all(ids.map(id => readRecord(id).catch(() => null)))
     return records.filter(record => record !== null)
   }
 
   const listVideos = async (): Promise<readonly StoredVideo[]> => {
-    const ids = (await listFolder(gamesDir)).filter(isRecordId).toSorted()
+    const ids = await listIds()
     const perGame = await Promise.all(ids.map(async id => {
       const files = (await listFolder(folder(id))).filter(isVideoName).toSorted()
       return Promise.all(files.map(async file => ({ id, file, bytes: (await stat(join(folder(id), file))).size })))
@@ -161,22 +177,37 @@ export const createStore = (dataDir: string): Store => {
       await mkdir(assetsDir, { recursive: true })
       await replaceFile(join(assetsDir, name), content)
     },
-    freeBytes: async () => {
-      await mkdir(dataDir, { recursive: true })
-      const disk = await statfs(dataDir)
-      return disk.bavail * disk.bsize
+    freeBytes: () => freeBytesAt(recordingsDirs()[0]!),
+    prepareFolder: async path => {
+      const free = await freeBytesAt(path)
+      const testFile = join(path, `lol-recorder-${process.pid}.tmp`)
+      await writeFile(testFile, 'test')
+      await rm(testFile)
+      return free
     },
   }
 }
 
-export const loadSettings = async (projectDir: string): Promise<Settings> => {
-  const path = join(projectDir, 'config.json')
-  const text = await readFile(path, 'utf8').catch(error => {
+const configFile = (projectDir: string): string => join(projectDir, 'config.json')
+const readConfig = async (projectDir: string): Promise<Partial<Settings>> => {
+  const text = await readFile(configFile(projectDir), 'utf8').catch(error => {
     if (errorCode(error) === 'ENOENT') return '{}'
     throw error
   })
-  const saved = JSON.parse(text) as Partial<Settings>
+  return JSON.parse(text)
+}
+const writeConfig = (projectDir: string, config: Partial<Settings>): Promise<void> => replaceFile(configFile(projectDir), `${JSON.stringify(config, null, 2)}\n`)
+
+/** Changes only these settings. What the user wrote into config.json stays. */
+export const saveSettings = async (projectDir: string, change: StorageSettings): Promise<void> => {
+  const { recordingsDirs, cleanupLimitBytes } = change
+  await writeConfig(projectDir, { ...await readConfig(projectDir), recordingsDirs, cleanupLimitBytes })
+}
+
+export const loadSettings = async (projectDir: string): Promise<Settings> => {
+  const saved = await readConfig(projectDir)
   const obsPassword = saved.obsPassword || randomBytes(16).toString('hex')
-  if (!saved.obsPassword) await writeFile(path, `${JSON.stringify({ ...saved, obsPassword }, null, 2)}\n`)
-  return withDefaults<Settings>({ ...defaults, obsDir: join(projectDir, 'vendor', 'obs'), obsPassword }, { ...saved, obsPassword })
+  if (!saved.obsPassword) await writeConfig(projectDir, { ...saved, obsPassword })
+  const recordingsDirs = [join(saved.dataDir ?? defaults.dataDir, 'games')]
+  return withDefaults<Settings>({ ...defaults, recordingsDirs, obsDir: join(projectDir, 'vendor', 'obs'), obsPassword }, { ...saved, obsPassword })
 }

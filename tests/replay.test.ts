@@ -16,9 +16,9 @@ const picture = (brightness: number) => { const file = Buffer.alloc(58, brightne
 /** Replays polls through a real recorder and a real data folder. Only League, OBS and the clock are fake. */
 const setUp = async (t: TestContext, changes: Partial<Settings> = {}) => {
   const dataDir = await temporaryFolder(t)
-  const settings: Settings = { ...defaults, dataDir, obsDir: '', obsPassword: '', ...changes }
-  const store = createStore(dataDir)
-  const world = { now: start, answer: { answers: false, body: null as unknown }, gameId: 42 as number | null, obs: 'down' as ObsStatus['state'], obsBroken: false, startPartFails: 0, finishPartFails: 0, driveMissing: false, saveFails: false, partStartedAt: 0, brightness: 90, started: [] as number[], freeBytes: 500e9 }
+  const settings: Settings = { ...defaults, dataDir, recordingsDirs: [join(dataDir, 'games')], obsDir: '', obsPassword: '', ...changes }
+  const store = createStore(dataDir, () => world.folders)
+  const world = { folders: settings.recordingsDirs, limitBytes: settings.cleanupLimitBytes, now: start, answer: { answers: false, body: null as unknown }, gameId: 42 as number | null, obs: 'down' as ObsStatus['state'], obsBroken: false, startPartFails: 0, finishPartFails: 0, driveMissing: false, saveFails: false, partStartedAt: 0, brightness: 90, started: [] as number[], freeBytes: 500e9 }
   const obs: Obs = {
     start: async () => { if (!world.obsBroken && world.obs === 'down') world.obs = 'ready' },
     stop: async () => { world.obs = 'down' },
@@ -32,7 +32,7 @@ const setUp = async (t: TestContext, changes: Partial<Settings> = {}) => {
   }
   const create = () => createRecorder({
     game: { read: async () => world.answer }, client: { isUp: async () => true, gameId: async () => world.gameId, get: async () => null, getFile: async () => null },
-    obs, store: { ...store, updateRecord: async (id, change) => { if (world.saveFails) throw new Error('ENOSPC: disk full'); return store.updateRecord(id, change) }, freeBytes: async () => { if (world.driveMissing) throw new Error('ENOENT: no such drive'); return world.freeBytes } }, settings, now: () => world.now,
+    obs, store: { ...store, updateRecord: async (id, change) => { if (world.saveFails) throw new Error('ENOSPC: disk full'); return store.updateRecord(id, change) }, freeBytes: async () => { if (world.driveMissing) throw new Error('ENOENT: no such drive'); return world.freeBytes } }, settings, cleanupLimitBytes: () => world.limitBytes, now: () => world.now,
   })
   const app = { recorder: create() }
   const tick = async (seconds = 1) => { world.now += seconds * 1000; await app.recorder.tick() }
@@ -286,4 +286,24 @@ test('stopping the app closes OBS, also when OBS refuses to end the recording or
   assert.equal(idle.world.obs, 'ready')
   await idle.app.recorder.stop()
   assert.equal(idle.world.obs, 'down')
+})
+
+test('folder and maximum change during a game: this game stays where it is, the next one goes to the new folder', async t => {
+  const { store, world, app, dataDir, play, silence } = await setUp(t)
+  const second = join(dataDir, 'second')
+  await play(short, index => { if (index === 100) { world.folders = [second, ...world.folders]; world.limitBytes = 7 } })
+  const [first] = await store.readRecords()
+  await writeFile(join(store.folder(first!.id), 'video-1.mp4'), '12345')
+  await silence(12)
+  assert.deepEqual((await store.readRecords()).map(record => record.finished), [true])
+  assert.equal(store.folder(first!.id), join(dataDir, 'games', first!.id))
+  world.gameId = 43
+  await play(short, async index => { if (index === 100) { const [newest] = await store.readRecords(); await writeFile(join(store.folder(newest!.id), 'video-1.mp4'), '12345') } })
+  await silence(12)
+  const [next] = await store.readRecords()
+  assert.deepEqual(await readdir(second), [next!.id])
+  // Ten bytes in two folders are above the maximum, so the older video goes, and only the video.
+  assert.deepEqual((await store.listVideos()).map(video => video.id), [next!.id])
+  assert.deepEqual((await store.readRecords()).length, 2)
+  assert.deepEqual(app.recorder.status().warnings, [])
 })

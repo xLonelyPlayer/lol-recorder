@@ -9,6 +9,13 @@ export const element = (tag, properties = {}, ...children) => {
 
 export const $ = id => document.getElementById(id)
 
+/** Asks the recorder. When it refuses, the error has the reason in words. */
+export const fetchJson = async (path, options) => {
+  const response = await fetch(path, options)
+  if (!response.ok) throw new Error(await response.text())
+  return response.json()
+}
+
 const twoDigits = number => String(number).padStart(2, '0')
 export const toClock = ms => `${Math.floor(ms / 60000)}:${twoDigits(Math.floor(ms / 1000) % 60)}`
 export const toDate = ms => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
