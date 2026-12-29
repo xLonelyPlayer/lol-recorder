@@ -45,7 +45,17 @@ const createPart = (recordId, { part, durationMs, bytes }, bookmarks, showNumber
     bookmarks.length > 0 ? element('ol', { className: 'bookmarks' }, ...list) : element('p', { className: 'quiet' }, 'No events in this video.'))
 }
 
-/** Everything about the recording of a game: small video, timeline and events for each part. */
+/** The size is kept on the page, not in the button, so it stays when the recording is drawn again. */
+const createSizeButton = () => {
+  const toText = () => document.body.classList.contains('big-video') ? 'Make smaller' : 'Make bigger'
+  const button = element('button', { type: 'button', className: 'small size', onclick: () => {
+    document.body.classList.toggle('big-video')
+    button.textContent = toText()
+  } }, toText())
+  return button
+}
+
+/** Everything about the recording of a game: video, timeline and events for each part. */
 export const createRecording = ({ row, parts, bookmarks }) => parts.length > 0
-  ? parts.map(part => createPart(row.recordId, part, bookmarks.filter(bookmark => bookmark.part === part.part), parts.length > 1))
+  ? [createSizeButton(), ...parts.map(part => createPart(row.recordId, part, bookmarks.filter(bookmark => bookmark.part === part.part), parts.length > 1))]
   : [element('p', { className: 'quiet' }, row.recordId === null ? 'This match was not recorded.' : 'The video of this game was deleted to make room.')]
