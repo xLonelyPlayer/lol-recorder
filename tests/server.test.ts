@@ -17,7 +17,7 @@ type Answer = { readonly status: number; readonly headers: IncomingHttpHeaders; 
 
 const setUp = async (t: TestContext, webDir?: string) => {
   const dataDir = await temporaryFolder(t)
-  let current: StorageSettings = { recordingsDirs: [join(dataDir, 'games')], cleanupLimitBytes: 20e9, onlyEvents: false }
+  let current: StorageSettings = { recordingsDirs: [join(dataDir, 'games')], cleanupLimitBytes: 20e9, onlyEvents: false, allObjectives: false }
   const store = createStore(dataDir, () => current.recordingsDirs)
   const storage = createStorage({ store, minFreeBytes: 0, current: () => current, save: async next => { current = next } })
   await store.createRecord({ ...emptyRecord, parts: [{ part: 1, durationMs: 60000 }, { part: 2, durationMs: 5000 }], clock: [{ part: 1, gameTimeSeconds: 40, videoMs: 40000 }],
@@ -25,7 +25,7 @@ const setUp = async (t: TestContext, webDir?: string) => {
   const video = join(store.folder(id), 'video-1.mp4')
   await writeFile(video, Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 256)))
   const stops: string[] = []
-  const server = createPageServer({ webDir, stop: () => { stops.push('stop') }, store, storage, settings: { ...defaults, dataDir, recordingsDirs: current.recordingsDirs, obsDir: '', obsPassword: 'secret' }, status: () => ({ phase: 'idle', warnings: ['a warning'] }) })
+  const server = createPageServer({ webDir, stop: () => { stops.push('stop') }, store, storage, settings: { ...defaults, dataDir, recordingsDirs: current.recordingsDirs, obsDir: '', obsPassword: 'secret' }, status: () => ({ phase: 'idle', warnings: ['a warning'] }), allObjectives: () => current.allObjectives })
   await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready))
   t.after(() => { server.closeAllConnections(); server.close() })
   const { port } = server.address() as AddressInfo
@@ -210,7 +210,7 @@ test('every file that the page loads is served', async t => {
 test('settings are read and changed by the page only', async t => {
   const { ask, json, dataDir, origin } = await setUp(t)
   const { freeBytes, ...view } = await json('/api/settings')
-  assert.deepEqual(view, { folder: join(dataDir, 'games'), limitGb: 20, onlyEvents: false, videos: 1, usedBytes: 1000 })
+  assert.deepEqual(view, { folder: join(dataDir, 'games'), limitGb: 20, onlyEvents: false, allObjectives: false, videos: 1, usedBytes: 1000 })
   assert.ok(freeBytes > 0)
   const body = JSON.stringify({ folder: join(dataDir, 'Vídeos do LoL'), limitGb: 15, onlyEvents: true })
   assert.equal((await ask('/api/settings', { method: 'POST', body })).status, 403)
@@ -227,6 +227,16 @@ test('settings are read and changed by the page only', async t => {
     assert.ok(answer.body.length > 0)
   }
   assert.ok(!JSON.stringify(await json('/api/settings')).includes('secret'))
+})
+
+test('the setting for objectives counts at once, also for earlier games', async t => {
+  const { store, json, ask, dataDir, origin } = await setUp(t)
+  await store.updateRecord(id, record => ({ ...record, events: [...record.events, { EventID: 2, EventName: 'BaronKill', EventTime: 32, KillerName: 'Friend', Assisters: [] }] }))
+  const tags = async () => (await json(`/api/games/${id}`)).bookmarks.flatMap((bookmark: { readonly tags: readonly { readonly label: string; readonly notAssisted?: true }[] }) => bookmark.tags.map(tag => [tag.label, tag.notAssisted]))
+  assert.deepEqual(await tags(), [['Killed Ahri', undefined]])
+  const body = JSON.stringify({ folder: join(dataDir, 'games'), limitGb: 20, allObjectives: true })
+  assert.equal((await ask('/api/settings', { method: 'POST', body, headers: { Origin: origin } })).status, 200)
+  assert.deepEqual(await tags(), [['Killed Ahri', undefined], ['Baron', true]])
 })
 
 test('a kill of a recorded match says who did which damage', async t => {

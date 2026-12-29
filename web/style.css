@@ -217,6 +217,7 @@ video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 [data-kind="kill"] { color: var(--good); }
 [data-kind="assist"] { color: var(--help); }
 [data-kind="death"] { color: var(--bad); }
+[data-kind="notAssisted"] { color: var(--quiet); }
 
 /* The time stands beside the first event of its group. An open event uses the whole width. */
 .bookmarks li { position: relative; padding-block: .3rem; }
@@ -226,11 +227,14 @@ video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 .event, .fight > summary { width: 100%; padding: .1rem .5rem .1rem 3.75rem; border-radius: .25rem; font-size: .9375rem; }
 /* As far in as the text behind the triangle of an event that opens. */
 .event { display: block; padding-left: calc(3.75rem + 1.06em); }
+.event small { margin-left: .25rem; font-size: .8125rem; }
 .event:hover, .fight > summary:hover { background: var(--raised); }
 .bookmarks[aria-busy="true"]::before { content: "Reading your spells from the video"; display: block; padding: 0 .5rem .3rem; font-size: .875rem; color: var(--quiet); }
 .casts { position: absolute; top: .3rem; right: .25rem; display: flex; gap: .2rem; }
 .casts .picture { display: block; }
 :is(.casts, .fight) .picture:not(.champion) { width: 1.25rem; height: 1.25rem; }
+/* Beside two or more spells there is no room for the words after a long name. */
+li:has(.casts :nth-child(2)) > .time + .event small { display: block; margin: 0; }
 .casts button { padding: .1rem; border-radius: .2rem; }
 .casts button:hover { background: var(--gold); }
 .key-cap { border: 1px solid var(--quiet); font-size: .8125rem; font-weight: 600; line-height: 1.125rem; text-align: center; color: var(--text); }

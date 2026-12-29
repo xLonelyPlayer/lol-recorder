@@ -1,5 +1,5 @@
 import { readCasts } from './casts.js'
-import { createUsedSpell, element, toClock, toPercent } from './elements.js'
+import { $, createUsedSpell, element, toClock, toPercent } from './elements.js'
 import { createFight } from './fights.js'
 
 /** Above the line: I did well. Below: I died. On the line: objectives. */
@@ -8,21 +8,22 @@ const laneOf = kind => ({ kill: 'above', assist: 'above', death: 'below' })[kind
 /** Every tag gets the same run-up as the first one, also inside a long fight. */
 const startOfTag = (bookmark, tag) => Math.max(bookmark.startMs, tag.atMs - (bookmark.tags[0].atMs - bookmark.startMs))
 
-const jumpTo = (video, ms) => {
+/** Finds its video on the page, so newer marks can take the place of older ones while the video plays. */
+const playFrom = ms => event => {
+  const video = event.currentTarget.closest('section').querySelector('video')
   video.currentTime = ms / 1000
   video.play()
 }
 
+const flag = 'not assisted'
+
 /** Only an event with damage opens. Any other one plays the video, like the time of its group. */
 const createEvent = (tag, play) => {
   if (tag.fight) return createFight(tag)
-  const line = element('button', { type: 'button', className: 'event', onclick: play }, tag.label)
-  line.dataset.kind = tag.kind
+  const line = element('button', { type: 'button', className: 'event', onclick: play }, tag.label, ...(tag.notAssisted ? [' ', element('small', {}, flag)] : []))
+  line.dataset.kind = tag.notAssisted ? 'notAssisted' : tag.kind
   return line
 }
-
-/** Finds its video on the page, so a newer list can take the place of an older one while the video plays. */
-const playFrom = ms => event => jumpTo(event.currentTarget.closest('section').querySelector('video'), ms)
 
 const createList = bookmarks => bookmarks.length === 0
   ? element('p', { className: 'quiet' }, 'No events in this video.')
@@ -39,9 +40,8 @@ const createCasts = (casts, spells) => element('div', { className: 'casts' }, ..
 
 const toVideoPath = (recordId, { part, bytes }) => `/video/${recordId}/${part}?bytes=${bytes}`
 
-const createPart = (recordId, { part, durationMs, bytes }, bookmarks, showNumber) => {
-  const video = element('video', { controls: true, preload: 'metadata', src: toVideoPath(recordId, { part, bytes }) })
-
+/** The playhead is handed in, because it stays when newer marks come. */
+const createMarks = (bookmarks, durationMs, playhead) => {
   const ranges = bookmarks.map(({ startMs, endMs }) => {
     const range = element('span', { className: 'range' })
     range.style.left = toPercent(startMs, durationMs)
@@ -49,19 +49,24 @@ const createPart = (recordId, { part, durationMs, bytes }, bookmarks, showNumber
     return range
   })
   const markers = bookmarks.flatMap(bookmark => bookmark.tags.map(tag => {
-    const text = `${tag.label}, ${toClock(tag.atMs)}`
-    const marker = element('button', { type: 'button', className: `marker ${laneOf(tag.kind)}`, title: text, ariaLabel: text, onclick: () => jumpTo(video, startOfTag(bookmark, tag)) })
-    marker.dataset.kind = tag.kind
+    const text = `${tag.label}${tag.notAssisted ? ` (${flag})` : ''}, ${toClock(tag.atMs)}`
+    const marker = element('button', { type: 'button', className: `marker ${laneOf(tag.kind)}`, title: text, ariaLabel: text, onclick: playFrom(startOfTag(bookmark, tag)) })
+    marker.dataset.kind = tag.notAssisted ? 'notAssisted' : tag.kind
     marker.style.left = toPercent(tag.atMs, durationMs)
     return marker
   }))
+  return [...ranges, playhead, ...markers]
+}
+
+const createPart = (recordId, { part, durationMs, bytes }, bookmarks, showNumber) => {
+  const video = element('video', { controls: true, preload: 'metadata', src: toVideoPath(recordId, { part, bytes }) })
   const playhead = element('span', { className: 'playhead' })
   video.ontimeupdate = () => { playhead.style.left = toPercent(video.currentTime * 1000, durationMs) }
 
   return element('section', { id: `part-${part}` },
     ...(showNumber ? [element('h2', {}, `Part ${part}`)] : []),
     video,
-    element('div', { className: 'timeline' }, ...ranges, playhead, ...markers),
+    element('div', { className: 'timeline' }, ...createMarks(bookmarks, durationMs, playhead)),
     createList(bookmarks))
 }
 
@@ -77,8 +82,13 @@ const createSizeButton = () => {
 
 const ofPart = (bookmarks, { part }) => bookmarks.filter(bookmark => bookmark.part === part)
 
-/** The damage of a fight comes some time after the game. The videos stay as they are, maybe one is playing. */
-export const updateLists = ({ parts, bookmarks }) => parts.forEach(part => document.querySelector(`#part-${part.part} > :last-child`).replaceWith(createList(ofPart(bookmarks, part))))
+/** The damage of a fight comes some time after the game, and a setting hides objectives. The videos stay as they are, maybe one is playing. */
+export const updateMarks = ({ parts, bookmarks }) => parts.forEach(part => {
+  const section = $(`part-${part.part}`)
+  const [timeline, playhead] = ['.timeline', '.playhead'].map(name => section.querySelector(name))
+  timeline.replaceChildren(...createMarks(ofPart(bookmarks, part), part.durationMs, playhead))
+  section.lastElementChild.replaceWith(createList(ofPart(bookmarks, part)))
+})
 
 /** Adds my spells to the lists on the page. It stops when a list leaves the page, because another game or a newer list took its place. */
 export const showCasts = async ({ row, finished, parts, bookmarks, match }) => {

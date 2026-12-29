@@ -4,12 +4,12 @@ import type { GameEvent, GameRecord } from '../data/types.ts'
 import { findFight, type Fight } from './fights.ts'
 import { locate } from './sync.ts'
 
-/** The fight is there for a kill, a death or an assist whose damage is known. */
-export type Tag = { readonly kind: TagKind; readonly label: string; readonly atMs: number; readonly fight?: Fight }
+/** The fight is there for a kill, a death or an assist whose damage is known. Only an objective can be without me. */
+export type Tag = { readonly kind: TagKind; readonly label: string; readonly notAssisted?: true; readonly atMs: number; readonly fight?: Fight }
 export type Bookmark = { readonly part: number; readonly startMs: number; readonly endMs: number; readonly tags: readonly Tag[] }
-export type BookmarkRules = Pick<Settings, 'fight' | 'ultimate' | 'iconReady'>
+export type BookmarkRules = Pick<Settings, 'fight' | 'ultimate' | 'iconReady' | 'allObjectives'>
 
-type TagName = Pick<Tag, 'kind' | 'label'>
+type TagName = Pick<Tag, 'kind' | 'label' | 'notAssisted'>
 
 const nameTag = (event: GameEvent, isMe: (name: unknown) => boolean, championOf: ReadonlyMap<string, string>): TagName | null => {
   // Players who hide their name appear in events as their champion already.
@@ -21,9 +21,9 @@ const nameTag = (event: GameEvent, isMe: (name: unknown) => boolean, championOf:
     return isAssist ? { kind: 'assist', label: `Assist on ${shown(event['VictimName'])}` } : null
   }
   const objective = objectiveTags.get(event.EventName)
-  if (!objective || (objective.onlyWithMe && !isAssist && !isMe(event['KillerName']))) return null
+  if (!objective) return null
   const label = objective.kind === 'dragon' && event['DragonType'] ? `${event['DragonType']} dragon` : objective.label
-  return { kind: objective.kind, label }
+  return { kind: objective.kind, label, ...(!isAssist && !isMe(event['KillerName']) && { notAssisted: true }) }
 }
 
 /** Length of a video part. The clock helps when the app stopped before it saved the final length. */
@@ -50,7 +50,7 @@ export const calculateBookmarks = (
   const single = record.events.flatMap((event): readonly Bookmark[] => {
     const tag = nameTag(event, isMe, championOf)
     const place = tag && locate(event.EventTime, record.clock)
-    if (!tag || !place) return []
+    if (!tag || !place || (tag.notAssisted && !rules.allObjectives)) return []
     const startMs = Math.max(0, place.videoMs - rules.fight.beforeMs)
     const endMs = Math.min(partLength(record, place.part), place.videoMs + rules.fight.afterMs)
     const fight = findFight(event, fights)

@@ -120,7 +120,8 @@ export const createRecorder = ({ game, client, obs, store, settings, cleanupLimi
 
   /** A part without events and a part that cannot be cut stay whole. */
   const cutToEvents = async (record: GameRecord): Promise<GameRecord> => {
-    const bookmarks = calculateBookmarks(record, settings)
+    // What is cut away is lost, so objectives without me stay in the video. The page can show them later.
+    const bookmarks = calculateBookmarks(record, { ...settings, allObjectives: true })
     const cutPart = async (video: VideoPart): Promise<VideoPart> => {
       const ranges = bookmarks.filter(({ part }) => part === video.part)
       if (video.clips || ranges.length === 0) return video

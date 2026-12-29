@@ -47,7 +47,7 @@ const showWindow = async (): Promise<void> => {
 }
 
 // The port also makes sure that only one recorder runs.
-createPageServer({ store, storage, settings, status, stop: () => stopping.abort() })
+createPageServer({ store, storage, settings, allObjectives: () => current.allObjectives, status, stop: () => stopping.abort() })
   .once('error', async (error: NodeJS.ErrnoException) => {
     if (error.code !== 'EADDRINUSE') throw error
     console.log(`The recorder is already running: ${pageUrl}`)
