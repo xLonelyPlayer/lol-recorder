@@ -114,6 +114,13 @@ test('champions of the players come from the recording, in the language of the c
   assert.deepEqual([...championsByPlayer(record, [], names)], [['Enemy', 'Bardo'], ['Other', 'NewChampion']])
 })
 
+test('the match corrects a champion that the recording has wrong', () => {
+  const record = { ...emptyRecord, gameId: 5000, playerChampions: { Tester: 'Name', Hidden: 'Bard' } }
+  const champions = championsByPlayer(record, [{ puuid: 'puuid-0', match: detail }], names)
+  assert.equal(champions.get('Tester'), 'Taliyah')
+  assert.equal(champions.get('Hidden'), 'Bardo')
+})
+
 test('a recording without champions takes them from its match', () => {
   const stored = { puuid: 'puuid-0', match: detail }
   const champions = championsByPlayer({ ...emptyRecord, gameId: 5000 }, [match(1), stored], names)

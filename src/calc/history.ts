@@ -85,15 +85,13 @@ const findMatch = (record: GameRecord, matches: readonly Match[], names: Names):
     .toSorted((a, b) => distance(a) - distance(b))[0] ?? null
 }
 
-/** Player name to shown champion name. Recordings without this data take it from their match. */
+/** Player name to shown champion name. The match knows it best, but comes only after the game. */
 export const championsByPlayer = (record: GameRecord, stored: readonly StoredMatch[], names: Names): ReadonlyMap<string, string> => {
-  const recorded = Object.entries(record.playerChampions ?? {})
-  if (recorded.length > 0) {
-    const nameOf = (alias: string) => names.champions.find(champion => isSameText(champion.alias, alias))?.name ?? alias
-    return new Map(recorded.map(([player, alias]) => [player, nameOf(alias)]))
-  }
+  const nameOf = (alias: string) => names.champions.find(champion => isSameText(champion.alias, alias))?.name ?? alias
+  const recorded = Object.entries(record.playerChampions ?? {}).map(([player, alias]) => [player, nameOf(alias)] as const)
   const match = findMatch(record, stored.map(parseMatch).filter(match => match !== null), names)
-  return new Map(match?.players.map(([player, id]) => [player, names.champions.find(champion => champion.id === id)?.name ?? `Champion ${id}`]))
+  const played = (match?.players ?? []).map(([player, id]) => [player, names.champions.find(champion => champion.id === id)?.name ?? `Champion ${id}`] as const)
+  return new Map([...recorded, ...played])
 }
 
 const toRow = (match: Match | null, record: GameRecord | null, names: Names, recordsWithVideo: ReadonlySet<string>): Row => {
