@@ -11,6 +11,8 @@ export type Settings = {
   readonly obsPort: number
   readonly obsPassword: string
   readonly pagePort: number
+  /** From developer.riotgames.com. Empty leaves out the damage in fights, which only Riot's web API has. */
+  readonly riotApiKey: string
   /** OBS uses the bitrate. The own recorder uses the quality, 1 to 100, and the size follows from the picture. */
   readonly video: { readonly width: number; readonly height: number; readonly fps: number; readonly bitrateKbps: number; readonly quality: number }
   readonly fight: Range
@@ -31,6 +33,7 @@ export const defaults: Omit<Settings, 'recordingsDirs' | 'obsDir' | 'obsPassword
   recorder: 'obs',
   obsPort: 4466,
   pagePort: 4747,
+  riotApiKey: '',
   video: { width: 1920, height: 1080, fps: 60, bitrateKbps: 12000, quality: 50 },
   fight: { beforeMs: 15000, afterMs: 8000 },
   ultimate: { beforeMs: 5000, afterMs: 10000 },

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { calculateBookmarks, partLength } from './calc/bookmarks.ts'
 import { cutLength, withCutTimes } from './calc/clips.ts'
+import { describeFights, type Fight } from './calc/fights.ts'
 import { championsByPlayer, type Names, type StoredMatch } from './calc/history.ts'
 import { describeMatch, iconKinds } from './calc/match.ts'
 import { parseRange } from './calc/range.ts'
@@ -22,7 +23,7 @@ const defaultWebDir = join(import.meta.dirname, '..', 'web')
 /** Only these files are served, so a path can never lead out of the folder. */
 const pageFiles: ReadonlyMap<string, readonly [file: string, type: string]> = new Map<string, readonly [string, string]>([
   ['/', ['index.html', 'text/html; charset=utf-8']],
-  ...['app', 'elements', 'match', 'periods', 'settings', 'tooltip', 'video'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']] as const),
+  ...['app', 'elements', 'fights', 'match', 'periods', 'settings', 'tooltip', 'video'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']] as const),
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/icon.ico', ['icon.ico', 'image/x-icon']],
 ])
@@ -82,12 +83,12 @@ export const createPageServer = ({ store, storage, settings, status, stop, webDi
   const findRecord = async (id: string): Promise<GameRecord | null> =>
     isRecordId(id) ? (await store.readRecords()).find(record => record.id === id) ?? null : null
 
-  const describeRecording = async (record: GameRecord, matches: readonly StoredMatch[], names: Names) => {
+  const describeRecording = async (record: GameRecord, matches: readonly StoredMatch[], names: Names, fights: readonly Fight[]) => {
     const bytesOf = new Map((await store.listVideos()).filter(video => video.id === record.id).map(video => [video.file, video.bytes]))
     const parts = record.parts
       .filter(({ part }) => bytesOf.has(videoName(part)))
       .map(({ part, clips }) => ({ part, durationMs: clips ? cutLength(clips) : partLength(record, part), bytes: bytesOf.get(videoName(part)) }))
-    const bookmarks = calculateBookmarks(record, settings, championsByPlayer(record, matches, names))
+    const bookmarks = calculateBookmarks(record, settings, championsByPlayer(record, matches, names), fights)
     return { finished: record.finished, parts, bookmarks: withCutTimes(bookmarks, record.parts) }
   }
 
@@ -98,10 +99,12 @@ export const createPageServer = ({ store, storage, settings, status, stop, webDi
     if (!row) return null
     const record = records.find(known => known.id === row.recordId)
     const stored = row.gameId === null ? undefined : matches.find(({ match }) => (match as { readonly gameId?: unknown }).gameId === row.gameId)
+    const match = stored ? describeMatch(stored, await store.readTimeline(row.gameId!), names, await readThings(store)) : null
+    const fights = match ? describeFights(await store.readDamage(row.gameId!), match.teams.map(team => team.players)) : []
     return {
       row,
-      ...(record ? await describeRecording(record, matches, names) : { finished: true, parts: [], bookmarks: [] }),
-      match: stored ? describeMatch(stored, await store.readTimeline(row.gameId!), names, await readThings(store)) : null,
+      ...(record ? await describeRecording(record, matches, names, fights) : { finished: true, parts: [], bookmarks: [] }),
+      match,
     }
   }
 

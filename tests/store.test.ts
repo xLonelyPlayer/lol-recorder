@@ -77,6 +77,7 @@ test('loadSettings creates a password once and fills in defaults', async t => {
   assert.equal(changed.dataDir, 'X:\\games')
   assert.deepEqual(changed.fight, { beforeMs: 20000, afterMs: 8000 })
   assert.equal(changed.pagePort, 4747)
+  assert.equal(changed.riotApiKey, '')
 })
 
 test('log lines are appended with a time', async t => {

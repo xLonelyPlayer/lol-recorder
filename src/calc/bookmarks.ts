@@ -1,9 +1,11 @@
 import type { Settings } from '../data/defaults.ts'
 import { objectiveTags, type TagKind } from '../data/event-tags.ts'
 import type { GameEvent, GameRecord } from '../data/types.ts'
+import { findFight, type Fight } from './fights.ts'
 import { locate } from './sync.ts'
 
-export type Tag = { readonly kind: TagKind; readonly label: string; readonly atMs: number }
+/** The fight is there for a kill, a death or an assist whose damage is known. */
+export type Tag = { readonly kind: TagKind; readonly label: string; readonly atMs: number; readonly fight?: Fight }
 export type Bookmark = { readonly part: number; readonly startMs: number; readonly endMs: number; readonly tags: readonly Tag[] }
 export type BookmarkRules = Pick<Settings, 'fight' | 'ultimate' | 'iconReady'>
 
@@ -41,6 +43,7 @@ export const calculateBookmarks = (
   record: GameRecord,
   rules: BookmarkRules,
   championOf: ReadonlyMap<string, string> = new Map(),
+  fights: readonly Fight[] = [],
 ): readonly Bookmark[] => {
   const isMe = (name: unknown): boolean => typeof name === 'string' && record.myNames.includes(name)
 
@@ -50,7 +53,8 @@ export const calculateBookmarks = (
     if (!tag || !place) return []
     const startMs = Math.max(0, place.videoMs - rules.fight.beforeMs)
     const endMs = Math.min(partLength(record, place.part), place.videoMs + rules.fight.afterMs)
-    return startMs < endMs ? [{ part: place.part, startMs, endMs, tags: [{ ...tag, atMs: place.videoMs }] }] : []
+    const fight = findFight(event, fights)
+    return startMs < endMs ? [{ part: place.part, startMs, endMs, tags: [{ ...tag, atMs: place.videoMs, ...(fight && { fight }) }] }] : []
   })
 
   return single

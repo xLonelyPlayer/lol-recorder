@@ -91,3 +91,11 @@ test('labels show champions instead of player names', () => {
 
 test('a kill without a name still has a readable label', () =>
   assert.deepEqual(labels(record([{ EventTime: 30, KillerName: 'Tester' }, { EventTime: 80, VictimName: 'Tester' }])), ['Killed an unknown player', 'Died to an unknown player']))
+
+test('a kill has the fight behind it, other events and unknown kills have none', () => {
+  const side = { championId: 1, name: 'Ahri', isMe: false }
+  const fight = { atMs: 60020, victim: side, victimNames: ['Ahri'], isDuel: true, received: [], dealt: [] }
+  const events = [kill(60), kill(200), { EventName: 'DragonKill', EventTime: 60, KillerName: 'Tester' }]
+  const tags = calculateBookmarks(record(events), rules, new Map(), [fight]).flatMap(bookmark => bookmark.tags)
+  assert.deepEqual(tags.map(tag => [tag.kind, tag.atMs, tag.fight?.atMs]), [['kill', 60000, 60020], ['dragon', 60000, undefined], ['kill', 200000, undefined]])
+})

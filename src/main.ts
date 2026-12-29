@@ -5,9 +5,10 @@ import { createCapture } from './io/capture.ts'
 import { createClient } from './io/client.ts'
 import { createGame } from './io/game.ts'
 import { createObs } from './io/obs.ts'
+import { createRiot } from './io/riot.ts'
 import { createStore, loadSettings, saveSettings } from './io/store.ts'
 import { openWindow } from './io/window.ts'
-import { createRecorder } from './recorder.ts'
+import { createRecorder, type Status } from './recorder.ts'
 import { createPageServer } from './server.ts'
 import type { StorageSettings } from './calc/storage.ts'
 import { createStorage } from './storage.ts'
@@ -25,11 +26,17 @@ const storage = createStorage({
   },
 })
 const client = createClient(settings.leagueDir)
-const history = createHistory({ client, store })
+const riot = createRiot(async () => (await loadSettings(projectDir)).riotApiKey)
+const history = createHistory({ client, riot, store })
 const obs = settings.recorder === 'own' ? createCapture(settings, message => store.log(message).catch(() => undefined)) : createObs(settings)
 const recorder = createRecorder({
   game: createGame(), client, obs, store, settings, cleanupLimitBytes: () => current.cleanupLimitBytes, onlyEvents: () => current.onlyEvents, now: Date.now,
 })
+
+const status = (): Status => {
+  const { phase, warnings } = recorder.status()
+  return { phase, warnings: [...warnings, ...history.warnings()] }
+}
 
 const stopping = new AbortController()
 const pageUrl = `http://127.0.0.1:${settings.pagePort}`
@@ -40,7 +47,7 @@ const showWindow = async (): Promise<void> => {
 }
 
 // The port also makes sure that only one recorder runs.
-createPageServer({ store, storage, settings, status: recorder.status, stop: () => stopping.abort() })
+createPageServer({ store, storage, settings, status, stop: () => stopping.abort() })
   .once('error', async (error: NodeJS.ErrnoException) => {
     if (error.code !== 'EADDRINUSE') throw error
     console.log(`The recorder is already running: ${pageUrl}`)
