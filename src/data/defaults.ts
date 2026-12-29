@@ -5,11 +5,14 @@ export type Settings = {
   /** New recordings go to the first folder. The others still hold earlier ones. */
   readonly recordingsDirs: readonly string[]
   readonly leagueDir: string
+  /** "own" records with src/capture instead of OBS. */
+  readonly recorder: 'obs' | 'own'
   readonly obsDir: string
   readonly obsPort: number
   readonly obsPassword: string
   readonly pagePort: number
-  readonly video: { readonly width: number; readonly height: number; readonly fps: number; readonly bitrateKbps: number }
+  /** OBS uses the bitrate. The own recorder uses the quality, 1 to 100, and the size follows from the picture. */
+  readonly video: { readonly width: number; readonly height: number; readonly fps: number; readonly bitrateKbps: number; readonly quality: number }
   readonly fight: Range
   readonly ultimate: Range
   readonly cleanupLimitBytes: number
@@ -25,9 +28,10 @@ export type Settings = {
 export const defaults: Omit<Settings, 'recordingsDirs' | 'obsDir' | 'obsPassword'> = {
   dataDir: 'E:\\lol-recorder',
   leagueDir: 'C:\\Riot Games\\League of Legends',
+  recorder: 'obs',
   obsPort: 4466,
   pagePort: 4747,
-  video: { width: 1920, height: 1080, fps: 60, bitrateKbps: 12000 },
+  video: { width: 1920, height: 1080, fps: 60, bitrateKbps: 12000, quality: 50 },
   fight: { beforeMs: 15000, afterMs: 8000 },
   ultimate: { beforeMs: 5000, afterMs: 10000 },
   cleanupLimitBytes: 300e9,

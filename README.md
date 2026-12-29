@@ -59,6 +59,10 @@ Everything else is in `config.json`, which the first start creates. Add only wha
 
 Marks are calculated from the stored events each time, so changing `fight` also changes old games.
 
+### Recording without OBS (being tested)
+
+`"recorder": "own"` in `config.json` records with the program in `src/capture` instead of OBS. It is C# source that Windows PowerShell compiles in memory at each start, so there is nothing to install and Smart App Control does not block it. It records the inside of the game window with the mouse cursor and the sound of the game, as HEVC with constant quality. `video.quality` (1 to 100) sets the quality, and the size follows from the picture: 50, the default, needs about 1.3 GB for 30 minutes, half of what OBS needs. OBS is not needed then.
+
 ## Files
 
 `dataDir` is `E:\lol-recorder` by default. Recordings are in its folder `games` until you choose another one in the settings.
