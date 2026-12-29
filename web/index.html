@@ -17,7 +17,33 @@
     <button id="open-settings" type="button">Settings</button>
     <button id="stop" type="button">Stop recorder</button>
   </header>
-  <nav aria-label="Games"><ul id="games"></ul></nav>
+  <nav aria-label="Games">
+    <form id="view">
+      <label for="period">Show</label>
+      <select id="period">
+        <option value="all">All games</option>
+        <option value="today">Today</option>
+        <option value="week">Last 7 days</option>
+        <option value="month">Last 30 days</option>
+        <option value="dates">Dates</option>
+      </select>
+      <label for="grouping">Group by</label>
+      <select id="grouping">
+        <option value="day">Day</option>
+        <option value="week">Week</option>
+        <option value="month">Month</option>
+        <option value="none">Nothing</option>
+      </select>
+      <div id="dates" hidden>
+        <label for="from">From</label>
+        <input id="from" type="date">
+        <label for="to">To</label>
+        <input id="to" type="date">
+      </div>
+    </form>
+    <p id="totals" class="quiet" role="status"></p>
+    <div id="games"></div>
+  </nav>
   <main id="match"></main>
   <aside id="recording" aria-label="Recording"></aside>
   <dialog id="settings" aria-labelledby="settings-title">
