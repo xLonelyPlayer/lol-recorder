@@ -1,26 +1,28 @@
-import { createReadStream } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { createReadStream, readFileSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { calculateBookmarks, partLength } from './calc/bookmarks.ts'
-import { championsByPlayer } from './calc/history.ts'
+import { championsByPlayer, type Names, type StoredMatch } from './calc/history.ts'
+import { describeMatch, iconKinds } from './calc/match.ts'
 import { parseRange } from './calc/range.ts'
 import { isRecordId, videoName } from './calc/record.ts'
 import type { Settings } from './data/defaults.ts'
 import type { GameRecord } from './data/types.ts'
-import { iconFile, readNames, readRows } from './history.ts'
+import { iconFile, readNames, readRows, readThings } from './history.ts'
 import type { Store } from './io/store.ts'
 import type { Status } from './recorder.ts'
 
-type Deps = { readonly store: Store; readonly settings: Settings; readonly status: () => Status }
+type Deps = { readonly store: Store; readonly settings: Settings; readonly status: () => Status; readonly stop: () => void; readonly webDir?: string }
 
-const webFolder = join(import.meta.dirname, '..', 'web')
+const defaultWebDir = join(import.meta.dirname, '..', 'web')
 /** Only these files are served, so a path can never lead out of the folder. */
-const pageFiles: ReadonlyMap<string, readonly [file: string, type: string]> = new Map([
+const pageFiles: ReadonlyMap<string, readonly [file: string, type: string]> = new Map<string, readonly [string, string]>([
   ['/', ['index.html', 'text/html; charset=utf-8']],
-  ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ...['app', 'elements', 'match', 'video'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']] as const),
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
+  ['/icon.ico', ['icon.ico', 'image/x-icon']],
 ])
 const maxBodyBytes = 1000
 
@@ -44,9 +46,13 @@ const readJson = async (request: IncomingMessage): Promise<unknown> => {
   }
 }
 
+/**
+ * The file grows while a game is being recorded. The player reads it with many requests and gives up when the size
+ * changes between them, so the page asks for the size it saw first.
+ */
 const sendVideo = async (request: IncomingMessage, response: ServerResponse, path: string): Promise<void> => {
-  // The size is read each time, because the file grows while a game is being recorded.
-  const size = await stat(path).then(info => info.size, () => null)
+  const wantedBytes = Number(/\?bytes=(\d+)$/.exec(request.url ?? '')?.[1] ?? Infinity)
+  const size = await stat(path).then(info => Math.min(info.size, wantedBytes), () => null)
   if (size === null) return send(response, 404, 'No such video')
   const range = parseRange(request.headers.range, size)
   if (range === 'invalid') {
@@ -67,21 +73,37 @@ const sendVideo = async (request: IncomingMessage, response: ServerResponse, pat
 }
 
 /** Page and data for the browser on this PC. The caller must listen on 127.0.0.1 only. */
-export const createPageServer = ({ store, settings, status }: Deps): Server => {
+export const createPageServer = ({ store, settings, status, stop, webDir = defaultWebDir }: Deps): Server => {
+  // Read once, like the code of the recorder. A newer page would not fit an older recorder that still runs.
+  const page = new Map([...pageFiles].map(([path, [file, type]]) => [path, { content: readFileSync(join(webDir, file)), type }]))
+
   const findRecord = async (id: string): Promise<GameRecord | null> =>
     isRecordId(id) ? (await store.readRecords()).find(record => record.id === id) ?? null : null
 
-  const describeGame = async (record: GameRecord) => {
-    const [rows, videos, matches, names] = await Promise.all([readRows(store), store.listVideos(), store.readMatches(), readNames(store)])
-    const files = new Set(videos.filter(video => video.id === record.id).map(video => video.file))
+  const describeRecording = async (record: GameRecord, matches: readonly StoredMatch[], names: Names) => {
+    const bytesOf = new Map((await store.listVideos()).filter(video => video.id === record.id).map(video => [video.file, video.bytes]))
     const parts = record.parts
-      .filter(({ part }) => files.has(videoName(part)))
-      .map(({ part }) => ({ part, durationMs: partLength(record, part) }))
-    return { row: rows.find(row => row.recordId === record.id), parts, bookmarks: calculateBookmarks(record, settings, championsByPlayer(record, matches, names)) }
+      .filter(({ part }) => bytesOf.has(videoName(part)))
+      .map(({ part }) => ({ part, durationMs: partLength(record, part), bytes: bytesOf.get(videoName(part)) }))
+    return { finished: record.finished, parts, bookmarks: calculateBookmarks(record, settings, championsByPlayer(record, matches, names)) }
+  }
+
+  /** One line of the list with everything behind it: the recording, the match, or both. Null when the key is unknown. */
+  const describeGame = async (key: string) => {
+    const [rows, records, matches, names] = await Promise.all([readRows(store), store.readRecords(), store.readMatches(), readNames(store)])
+    const row = rows.find(known => known.key === key)
+    if (!row) return null
+    const record = records.find(known => known.id === row.recordId)
+    const stored = row.gameId === null ? undefined : matches.find(({ match }) => (match as { readonly gameId?: unknown }).gameId === row.gameId)
+    return {
+      row,
+      ...(record ? await describeRecording(record, matches, names) : { finished: true, parts: [], bookmarks: [] }),
+      match: stored ? describeMatch(stored, await store.readTimeline(row.gameId!), names, await readThings(store)) : null,
+    }
   }
 
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
-    response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
+    response.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'")
     response.setHeader('X-Content-Type-Options', 'nosniff')
 
     // Another site can point its own name at 127.0.0.1. The Host header shows that name.
@@ -92,8 +114,13 @@ export const createPageServer = ({ store, settings, status }: Deps): Server => {
     const path = (request.url ?? '/').split('?')[0]!
     const [, area, second = '', third = '', fourth, ...rest] = path.split('/')
 
+    // Only the page itself may change something. Browsers add the Origin header to every POST.
+    if (request.method === 'POST' && origin !== `http://${host}`) return send(response, 403, 'Wrong origin')
+    if (request.method === 'POST' && path === '/api/stop') {
+      response.once('finish', stop)
+      return sendJson(response, { stopping: true })
+    }
     if (request.method === 'POST' && area === 'api' && second === 'games' && fourth === 'star' && rest.length === 0) {
-      if (origin !== `http://${host}`) return send(response, 403, 'Wrong origin')
       const body = await readJson(request) as { readonly starred?: unknown } | null
       const record = await findRecord(third)
       if (!record) return send(response, 404, 'No such game')
@@ -104,17 +131,18 @@ export const createPageServer = ({ store, settings, status }: Deps): Server => {
     }
     if (request.method !== 'GET') return send(response, 404, 'Not found')
 
-    const pageFile = pageFiles.get(path)
-    if (pageFile) return send(response, 200, await readFile(join(webFolder, pageFile[0])), pageFile[1])
+    const pageFile = page.get(path)
+    if (pageFile) return send(response, 200, pageFile.content, pageFile.type)
     if (path === '/api/status') return sendJson(response, status())
     if (path === '/api/games') return sendJson(response, await readRows(store))
     if (area === 'api' && second === 'games' && fourth === undefined) {
-      const record = await findRecord(third)
-      return record ? sendJson(response, await describeGame(record)) : send(response, 404, 'No such game')
+      const game = await describeGame(third)
+      return game ? sendJson(response, game) : send(response, 404, 'No such game')
     }
-    const iconId = /^\/assets\/champion\/(\d+)\.png$/.exec(path)?.[1]
-    if (iconId) {
-      const icon = await store.readAsset(iconFile(Number(iconId)))
+    const [, iconKind, iconId] = /^\/assets\/(\w+)\/(\d+)\.png$/.exec(path) ?? []
+    const kind = iconKinds.find(known => known === iconKind)
+    if (kind) {
+      const icon = await store.readAsset(iconFile(kind, Number(iconId)))
       return icon ? send(response, 200, icon, 'image/png') : send(response, 404, 'No such icon')
     }
     if (area === 'video' && fourth === undefined && isRecordId(second) && /^\d+$/.test(third)) {

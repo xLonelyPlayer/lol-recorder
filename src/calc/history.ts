@@ -1,4 +1,5 @@
-import type { GameRecord, Scores } from '../data/types.ts'
+import type { GameRecord } from '../data/types.ts'
+import { fields, list, number } from './fields.ts'
 
 /** Match detail exactly as the League client sent it, with the account that played it. */
 export type StoredMatch = { readonly puuid: string; readonly match: unknown }
@@ -12,19 +13,21 @@ export type Names = {
 export type Row = {
   readonly key: string
   readonly recordId: string | null
+  /** Null when there is no match for the recording. */
+  readonly gameId: number | null
   readonly startedAt: number
   readonly championId: number | null
   readonly champion: string
   readonly result: 'win' | 'loss' | 'remake' | 'unknown'
-  readonly scores: Scores
+  /** Total gold earned. Only the match has it, the running game reports just the gold in hand. */
+  readonly gold: number | null
   readonly durationSeconds: number
   readonly queue: string
   readonly hasVideo: boolean
   readonly starred: boolean
 }
 
-type Fields = Readonly<Record<string, unknown>>
-type Match = Pick<Row, 'result' | 'scores' | 'startedAt' | 'durationSeconds'> & {
+type Match = Pick<Row, 'result' | 'gold' | 'startedAt' | 'durationSeconds'> & {
   readonly gameId: number
   readonly championId: number
   readonly queueId: unknown
@@ -34,9 +37,6 @@ type Match = Pick<Row, 'result' | 'scores' | 'startedAt' | 'durationSeconds'> & 
 
 const linkWithinMs = 10 * 60000
 
-const fields = (value: unknown): Fields => typeof value === 'object' && value !== null ? value as Fields : {}
-const list = (value: unknown): readonly Fields[] => Array.isArray(value) ? value.map(fields) : []
-const number = (value: unknown): number => typeof value === 'number' ? value : 0
 const isGameId = (value: unknown): value is number => typeof value === 'number' && value > 0
 const isSameText = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 
@@ -56,12 +56,7 @@ const parseMatch = ({ puuid, match }: StoredMatch): Match | null => {
     championId: number(me['championId']),
     players: list(game['participantIdentities']).map(({ participantId, player }) => [String(fields(player)['gameName']), championIds.get(participantId) ?? 0]),
     result: stats['gameEndedInEarlySurrender'] === true ? 'remake' : stats['win'] === true ? 'win' : 'loss',
-    scores: {
-      kills: number(stats['kills']),
-      deaths: number(stats['deaths']),
-      assists: number(stats['assists']),
-      cs: number(stats['totalMinionsKilled']) + number(stats['neutralMinionsKilled']),
-    },
+    gold: typeof stats['goldEarned'] === 'number' ? stats['goldEarned'] : null,
   }
 }
 
@@ -90,15 +85,13 @@ const findMatch = (record: GameRecord, matches: readonly Match[], names: Names):
     .toSorted((a, b) => distance(a) - distance(b))[0] ?? null
 }
 
-/** Player name to shown champion name. Recordings without this data take it from their match. */
+/** Player name to shown champion name. The match knows it best, but comes only after the game. */
 export const championsByPlayer = (record: GameRecord, stored: readonly StoredMatch[], names: Names): ReadonlyMap<string, string> => {
-  const recorded = Object.entries(record.playerChampions ?? {})
-  if (recorded.length > 0) {
-    const nameOf = (alias: string) => names.champions.find(champion => isSameText(champion.alias, alias))?.name ?? alias
-    return new Map(recorded.map(([player, alias]) => [player, nameOf(alias)]))
-  }
+  const nameOf = (alias: string) => names.champions.find(champion => isSameText(champion.alias, alias))?.name ?? alias
+  const recorded = Object.entries(record.playerChampions ?? {}).map(([player, alias]) => [player, nameOf(alias)] as const)
   const match = findMatch(record, stored.map(parseMatch).filter(match => match !== null), names)
-  return new Map(match?.players.map(([player, id]) => [player, names.champions.find(champion => champion.id === id)?.name ?? `Champion ${id}`]))
+  const played = (match?.players ?? []).map(([player, id]) => [player, names.champions.find(champion => champion.id === id)?.name ?? `Champion ${id}`] as const)
+  return new Map([...recorded, ...played])
 }
 
 const toRow = (match: Match | null, record: GameRecord | null, names: Names, recordsWithVideo: ReadonlySet<string>): Row => {
@@ -107,11 +100,12 @@ const toRow = (match: Match | null, record: GameRecord | null, names: Names, rec
   return {
     key: record?.id ?? String(match?.gameId),
     recordId: record?.id ?? null,
+    gameId: match?.gameId ?? null,
     startedAt: record?.startedAt ?? match?.startedAt ?? 0,
     championId: match?.championId ?? champion?.id ?? null,
     champion: champion?.name ?? (record?.championAlias || `Champion ${match?.championId ?? 'unknown'}`),
     result: match?.result ?? 'unknown',
-    scores: match?.scores ?? record?.scores ?? { kills: 0, deaths: 0, assists: 0, cs: 0 },
+    gold: match?.gold ?? null,
     durationSeconds: Math.round(match?.durationSeconds ?? record?.gameTimeSeconds ?? 0),
     queue: queue?.name ?? match?.gameMode ?? record?.gameMode ?? '',
     hasVideo: record !== null && recordsWithVideo.has(record.id),

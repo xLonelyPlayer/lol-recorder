@@ -84,6 +84,9 @@ const connect = (port: number, password: string): Promise<Connection> => new Pro
   }
 })
 
+/** OBS answers a moment before its scenes are loaded. Until then it refuses requests with this code. */
+const notReady = '(207)'
+
 const createMissingScenes = async ({ call }: Connection): Promise<void> => {
   const scenes: readonly any[] = (await call('GetSceneList'))['scenes']
   const inputs: readonly any[] = (await call('GetInputList'))['inputs']
@@ -164,7 +167,12 @@ export const createObs = (settings: Settings, limits = { startMs: 20000, closeMs
         await launch()
         await waitUntil('start', () => connected().then(() => true, () => false), limits.startMs, 500)
       }
-      await createMissingScenes(await connected())
+      const open = await connected()
+      await waitUntil('loading of scenes', () => open.call('GetSceneList').then(() => true, error => {
+        if (error.message.includes(notReady)) return false
+        throw error
+      }), limits.startMs)
+      await createMissingScenes(open)
     },
 
     stop: async () => {

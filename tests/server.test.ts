@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendFile, writeFile } from 'node:fs/promises'
+import { appendFile, cp, readFile, writeFile } from 'node:fs/promises'
 import { request, type IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -13,14 +13,15 @@ const { id } = emptyRecord
 type Options = { readonly method?: string; readonly headers?: Record<string, string>; readonly body?: string }
 type Answer = { readonly status: number; readonly headers: IncomingHttpHeaders; readonly body: Buffer }
 
-const setUp = async (t: TestContext) => {
+const setUp = async (t: TestContext, webDir?: string) => {
   const dataDir = await temporaryFolder(t)
   const store = createStore(dataDir)
   await store.createRecord({ ...emptyRecord, parts: [{ part: 1, durationMs: 60000 }, { part: 2, durationMs: 5000 }], clock: [{ part: 1, gameTimeSeconds: 40, videoMs: 40000 }],
     events: [{ EventID: 1, EventName: 'ChampionKill', EventTime: 30, KillerName: 'Tester', VictimName: 'Ahri' }] })
   const video = join(store.folder(id), 'video-1.mp4')
   await writeFile(video, Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 256)))
-  const server = createPageServer({ store, settings: { ...defaults, dataDir, obsDir: '', obsPassword: 'secret' }, status: () => ({ phase: 'idle', warnings: ['a warning'] }) })
+  const stops: string[] = []
+  const server = createPageServer({ webDir, stop: () => { stops.push('stop') }, store, settings: { ...defaults, dataDir, obsDir: '', obsPassword: 'secret' }, status: () => ({ phase: 'idle', warnings: ['a warning'] }) })
   await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready))
   t.after(() => { server.closeAllConnections(); server.close() })
   const { port } = server.address() as AddressInfo
@@ -34,12 +35,12 @@ const setUp = async (t: TestContext) => {
     outgoing.end(body)
   })
   const json = async (path: string) => JSON.parse((await ask(path)).body.toString())
-  return { dataDir, store, video, ask, json, origin: `http://127.0.0.1:${port}` }
+  return { dataDir, store, video, ask, json, stops, origin: `http://127.0.0.1:${port}` }
 }
 
 test('page files are served, nothing else', async t => {
   const { ask } = await setUp(t)
-  for (const [path, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/style.css', 'text/css']] as const) {
+  for (const [path, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/style.css', 'text/css'], ['/icon.ico', 'image/x-icon']] as const) {
     const answer = await ask(path)
     assert.equal(answer.status, 200, path)
     assert.ok(answer.headers['content-type']?.startsWith(type), path)
@@ -56,7 +57,9 @@ test('status, list and one game', async t => {
   assert.equal(rows[0].hasVideo, true)
   const game = await json(`/api/games/${id}`)
   assert.deepEqual(game.row, rows[0])
-  assert.deepEqual(game.parts, [{ part: 1, durationMs: 60000 }])
+  assert.deepEqual(game.parts, [{ part: 1, durationMs: 60000, bytes: 1000 }])
+  assert.equal(game.finished, false)
+  assert.equal(game.match, null)
   assert.deepEqual(game.bookmarks, [{ part: 1, startMs: 15000, endMs: 38000, tags: [{ kind: 'kill', label: 'Killed Ahri', atMs: 30000 }] }])
 })
 
@@ -135,4 +138,59 @@ test('marks name the champion, not the player', async t => {
   await store.saveAsset('champion-summary.json', Buffer.from('[{"id":62,"alias":"MonkeyKing","name":"Wukong"}]'))
   await store.updateRecord(id, record => ({ ...record, playerChampions: { Ahri: 'MonkeyKing' } }))
   assert.equal((await json(`/api/games/${id}`)).bookmarks[0].tags[0].label, 'Killed Wukong')
+})
+
+test('only the page itself can stop the app', async t => {
+  const { ask, stops, origin } = await setUp(t)
+  assert.equal((await ask('/api/stop', { method: 'POST' })).status, 403)
+  assert.equal((await ask('/api/stop', { method: 'POST', headers: { Origin: 'http://evil.test' } })).status, 403)
+  assert.equal((await ask('/api/stop')).status, 404)
+  assert.deepEqual(stops, [])
+  assert.equal((await ask('/api/stop', { method: 'POST', headers: { Origin: origin } })).status, 200)
+  assert.deepEqual(stops, ['stop'])
+})
+
+test('a video keeps the size the page asked for while the file grows', async t => {
+  const { ask, video } = await setUp(t)
+  const sizeOf = async (query: string) => (await ask(`/video/${id}/1${query}`, { headers: { Range: 'bytes=0-9' } })).headers['content-range']
+  await appendFile(video, 'more')
+  assert.equal(await sizeOf('?bytes=1000'), 'bytes 0-9/1000')
+  assert.equal((await ask(`/video/${id}/1?bytes=1000`, { headers: { Range: 'bytes=990-' } })).body.length, 10)
+  assert.equal((await ask(`/video/${id}/1?bytes=1000`)).body.length, 1000)
+  for (const query of ['', '?bytes=2000', '?bytes=undefined', '?bytes=-5']) assert.equal(await sizeOf(query), 'bytes 0-9/1004', query)
+})
+
+test('a match without a recording opens with all players, timeline and pictures', async t => {
+  const { store, json, ask } = await setUp(t)
+  await store.saveMatch(5000, { puuid: 'puuid-0', match: JSON.parse(await readFile(new URL('./fixtures/match-detail.json', import.meta.url), 'utf8')) })
+  await store.saveTimeline(5000, { frames: [{ timestamp: 0, participantFrames: { 1: { participantId: 1, totalGold: 500, minionsKilled: 1, jungleMinionsKilled: 2 } } }] })
+  await store.saveAsset('items.json', Buffer.from(JSON.stringify([{ id: 3340, name: 'Ward', iconPath: '/x' }])))
+  await store.saveAsset('item-3340.png', Buffer.from('ward'))
+  await store.saveAsset('spell-4.png', Buffer.from('flash'))
+  const game = await json('/api/games/5000')
+  assert.deepEqual([game.row.key, game.row.recordId, game.finished, game.parts, game.bookmarks], ['5000', null, true, [], []])
+  assert.deepEqual([game.match.teams.length, game.match.teams[0].players.length, game.match.teams[0].players[0].goldAt], [2, 5, [500]])
+  assert.equal(game.match.teams[0].players[0].items[6].name, 'Ward')
+  assert.equal((await ask('/assets/item/3340.png')).body.toString(), 'ward')
+  assert.equal((await ask('/assets/spell/4.png')).body.toString(), 'flash')
+  for (const bad of ['/assets/item/1.png', '/assets/items/3340.png', '/assets/item/..%2fitems.json', '/api/games/5001']) assert.equal((await ask(bad)).status, 404, bad)
+})
+
+test('the page always fits the running recorder, also when its files change on disk', async t => {
+  const webDir = join(await temporaryFolder(t), 'web')
+  await cp(new URL('../web', import.meta.url), webDir, { recursive: true })
+  const { ask } = await setUp(t, webDir)
+  const before = (await ask('/app.js')).body.toString()
+  await writeFile(join(webDir, 'app.js'), 'import "./new-file.js"')
+  assert.equal((await ask('/app.js')).body.toString(), before)
+})
+
+test('every file that the page loads is served', async t => {
+  const { ask } = await setUp(t)
+  const scripts = ['app.js', 'elements.js', 'match.js', 'video.js']
+  for (const script of scripts) {
+    const { status, body } = await ask(`/${script}`)
+    assert.equal(status, 200, script)
+    for (const [, imported] of body.toString().matchAll(/from '\.\/([\w-]+\.js)'/g)) assert.ok(scripts.includes(imported!), `${script} loads ${imported}`)
+  }
 })

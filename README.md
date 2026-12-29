@@ -4,7 +4,7 @@ Records every League of Legends game on this PC and marks your fights in the vid
 
 - Starts OBS when the League client opens, records each game from start to end, and closes OBS after the client closes.
 - Marks your kills, deaths and assists, epic monsters of either team, and turrets and inhibitors you helped to destroy.
-- Keeps your match history: champion, result, KDA, CS, duration and queue. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays.
+- Keeps your match history: champion, duration and total gold. Open a game to see your numbers, items, and gold and CS at each minute, with all ten players below. Click a player to put that player in the main card. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays. Numbers and graphs need the open client for about two minutes after a game. If you close it sooner, the list says "No gold data" until the client opens again.
 - Shows matches, videos and marks at <http://127.0.0.1:4747>.
 - Deletes the oldest videos above 300 GB. Games that you keep with the button are never deleted.
 
@@ -16,16 +16,27 @@ Needs Windows, Node 24 or newer, and an NVIDIA graphics card.
 
 1. Download `OBS-Studio-33.0.3-Windows-x64.zip` from the [OBS releases](https://github.com/obsproject/obs-studio/releases/tag/33.0.3) and extract it to `vendor/obs`, so that `vendor/obs/bin/64bit/obs64.exe` exists. This OBS is separate from any other OBS on the PC. The recorder writes its settings before each start.
 2. Set League to borderless or windowed mode. Exclusive fullscreen gives a black picture.
-3. Start it: `npm start`
+3. Add the app to the Start menu:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\install-app.ps1
+   ```
+
 4. If Windows asks whether OBS may accept connections from networks, refuse. OBS opens its control port on every network address and has no setting for that. The recorder reaches it from this PC without any permission.
 
-To start it at each sign-in, without a window:
+## Use
+
+Open "LoL recorder" from the Start menu. It starts the recorder and opens its window. You can close the window: the recorder keeps running without one, and opening the app again brings the window back. "Stop recorder" in the window ends the recorder and its OBS.
+
+The window is Microsoft Edge without tabs and address bar, with a profile of its own, so nothing has to be installed. `npm start` runs the recorder in a terminal instead, and `Ctrl+C` stops it.
+
+To start the recorder at each sign-in, without a window:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1
 ```
 
-Add `-Remove` to undo that.
+Both scripts undo their work with `-Remove`.
 
 ## Settings
 
@@ -51,7 +62,9 @@ Marks are calculated from the stored events each time, so changing `fight` also 
 | `games/<start time>/video-1.mp4` | The recording. More parts exist if OBS stopped during the game or you reconnected. |
 | `games/<start time>/game.json` | Events, scores and the link between game time and video time |
 | `matches/<game ID>.json` | Full result of each match with all ten players, as the League client sent it |
-| `assets/` | Champion names, queue names and champion icons from the League client |
+| `timelines/<game ID>.json` | Gold, CS and more of each player at every minute, as the League client sent it |
+| `assets/` | Names and pictures of champions, items and spells, and queue names, from the League client |
+| `window/` | Size, position and cache of the app window |
 | `log.txt` | What the recorder did, and every problem |
 
 ## Development

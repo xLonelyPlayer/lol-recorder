@@ -23,6 +23,11 @@ test('takes the champion from rawChampionName, not from the localized name', () 
   assert.equal(parseSnapshot(body({ allPlayers: [player] }))?.championAlias, 'Bard')
 })
 
+test('takes the champion also from a raw name that ends in "_Name", as for Seraphine', () => {
+  const player = { riotId: 'Tester#TEST', rawChampionName: 'game_character_Seraphine_Name' }
+  assert.equal(parseSnapshot(body({ allPlayers: [player] }))?.championAlias, 'Seraphine')
+})
+
 test('finds me among ten players', () => {
   const other = { riotId: 'Other#1', rawChampionName: 'game_character_displayname_Teemo', isDead: true, scores: { kills: 9 } }
   const me = { riotId: 'Tester#TEST', rawChampionName: 'game_character_displayname_Taliyah', isDead: false }

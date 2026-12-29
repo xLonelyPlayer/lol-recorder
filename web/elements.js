@@ -1,0 +1,24 @@
+// Names come from other players. They go into the page as text only, never as HTML.
+
+/** Creates an element. Children are elements or text. */
+export const element = (tag, properties = {}, ...children) => {
+  const created = Object.assign(document.createElement(tag), properties)
+  created.append(...children)
+  return created
+}
+
+export const $ = id => document.getElementById(id)
+
+const twoDigits = number => String(number).padStart(2, '0')
+export const toClock = ms => `${Math.floor(ms / 60000)}:${twoDigits(Math.floor(ms / 1000) % 60)}`
+export const toDate = ms => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+export const toPercent = (part, whole) => `${Math.min(100, Math.max(0, part / whole * 100))}%`
+
+/** Picture of a champion, an item or a spell. A plain spot stands in for a picture that is missing. */
+export const createPicture = (kind, thing) => {
+  const className = `picture ${kind}`
+  if (!thing || thing.id === null) return element('span', { className })
+  const picture = element('img', { className, src: `/assets/${kind}/${thing.id}.png`, alt: thing.name ?? '', title: thing.name ?? '' })
+  picture.onerror = () => picture.replaceWith(element('span', { className, title: thing.name ?? '' }))
+  return picture
+}

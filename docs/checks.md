@@ -28,6 +28,7 @@ All endpoints answer with status 200: current summoner, gameflow session, champi
 - First start: no wizard, no dialog, login after 5.7 s. Inputs are only `game-window` and `game-audio`. No microphone or desktop audio.
 - `taskkill` without `/F` closes OBS in about 0.5 s.
 - **Forced stop:** OBS was ended by force about 20 s into a recording. The file kept 20.0 s of it. The MP4 has one fragment per second, and only the last one is cut. The file plays and seeks in Chromium (about 50 ms per seek).
+- **Watching a running recording:** Chromium sends one request per fragment, and reports `PIPELINE_ERROR_READ` when the total size changes between them. So the page asks for the size it saw first. Opening takes about 4 ms per recorded second.
 - After the forced stop, OBS started again in 1.1 s with no dialog and no `.sentinel` folder. The app still removes such files before a start, in case a later OBS version writes them.
 - After `StopRecord`, the file stays locked for a moment while OBS finishes it.
 
@@ -57,3 +58,14 @@ A ranked game of 26 minutes, recorded from start to end by `npm start`'s program
 - Overlays of Overwolf apps are part of the video.
 
 Still open: OBS closing 30 s after the League client, and the start with Windows.
+
+**Match timelines (December 28)**
+
+- `/lol-match-history/v1/game-timelines/<game ID>` has one frame per minute and one at the end, for all ten players. All 27 stored matches still had one, and the last frame equals the gold and CS of the match result.
+- The client fetches a timeline from a server first. One answer took more than 9 seconds, so the limit is 20 seconds. Asked again, it answers in about 15 ms.
+
+**After a restart at the end of a game (December 28)**
+
+- OBS accepts a connection about 25 ms before its scenes are loaded, and refuses requests with code 207 until then. The recorder now waits.
+- `rawChampionName` is `game_character_displayname_<name>` for most champions. For Seraphine it ended in `_Name`. The match result now corrects names of a recording.
+- The first request for the match list, right after a game, got no answer within 2 seconds. It now has 20 seconds, like the timelines.
