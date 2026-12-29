@@ -22,7 +22,7 @@ const defaultWebDir = join(import.meta.dirname, '..', 'web')
 /** Only these files are served, so a path can never lead out of the folder. */
 const pageFiles: ReadonlyMap<string, readonly [file: string, type: string]> = new Map<string, readonly [string, string]>([
   ['/', ['index.html', 'text/html; charset=utf-8']],
-  ...['app', 'elements', 'match', 'periods', 'settings', 'video'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']] as const),
+  ...['app', 'elements', 'match', 'periods', 'settings', 'tooltip', 'video'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']] as const),
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/icon.ico', ['icon.ico', 'image/x-icon']],
 ])

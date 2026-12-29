@@ -25,7 +25,7 @@ export const toPercent = (part, whole) => `${Math.min(100, Math.max(0, part / wh
 export const createPicture = (kind, thing) => {
   const className = `picture ${kind}`
   if (!thing || thing.id === null) return element('span', { className })
-  const picture = element('img', { className, src: `/assets/${kind}/${thing.id}.png`, alt: thing.name ?? '', title: thing.name ?? '' })
-  picture.onerror = () => picture.replaceWith(element('span', { className, title: thing.name ?? '' }))
+  const picture = element('img', { className, src: `/assets/${kind}/${thing.id}.png`, alt: thing.name ?? '' })
+  picture.onerror = () => picture.replaceWith(element('span', { className }))
   return picture
 }

@@ -135,6 +135,35 @@ output strong { color: var(--text); }
 .runes strong { font-weight: 600; }
 .runes div > span { font-size: .875rem; font-variant-numeric: tabular-nums; }
 
+/* The box beside an item, a spell or a rune, in the colors of the game */
+.icon { display: inline-flex; vertical-align: middle; }
+#tooltip {
+  position: fixed; inset: auto; position-area: top; position-try-fallbacks: flip-block, left, right;
+  width: max-content; max-width: min(23rem, 100vw - 1rem); margin: .4rem; padding: .75rem .9rem;
+  border: 1px solid #785a28; background: #010a13; box-shadow: 0 .25rem 1rem rgb(0 0 0 / .6);
+  font-size: .875rem; line-height: 1.4; color: #a09b8c; pointer-events: none;
+}
+#tooltip header { display: grid; grid-template-columns: auto 1fr; gap: 0 .75rem; align-items: center; padding: 0; background: none; }
+#tooltip .picture { grid-row: span 2; width: 2.75rem; height: 2.75rem; }
+#tooltip strong { font-size: 1.0625rem; font-weight: 600; line-height: 1.25; color: #f0e6d2; }
+#tooltip strong:last-child { grid-row: span 2; }
+#tooltip .price { color: #c8aa6e; }
+#tooltip div { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid #3c2f17; }
+#tooltip p:empty { height: .6rem; }
+[data-tone="title"] { font-weight: 600; color: #f0e6d2; }
+[data-tone="number"], [data-tone="true"] { color: #fff; }
+[data-tone="keyword"] { color: #cdbe91; }
+[data-tone="physical"] { color: #ff8c34; }
+[data-tone="magic"] { color: #4fb6ff; }
+[data-tone="healing"] { color: #4fd58a; }
+[data-tone="shield"] { color: #7fd6d6; }
+[data-tone="mana"] { color: #5b9bff; }
+[data-tone="armor"] { color: #f0c04c; }
+[data-tone="resistance"] { color: #58dfe0; }
+[data-tone="speed"] { color: #f5ee99; }
+[data-tone="gold"] { color: #c8aa6e; }
+[data-tone="quiet"] { font-style: italic; color: #8a8577; }
+
 /* All players */
 table { width: 100%; margin-bottom: 1.25rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 caption { padding: 0 .5rem .35rem; text-align: left; }

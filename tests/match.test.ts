@@ -25,6 +25,8 @@ const runesOfFirst = (match: ReturnType<typeof withRunes>) => describeMatch(matc
 const frame = (timestamp: number, gold: number) => ({ timestamp, events: [], participantFrames: Object.fromEntries(
   Array.from({ length: 10 }, (_, i) => [i + 1, { participantId: i + 1, totalGold: gold + i, minionsKilled: gold / 100, jungleMinionsKilled: i }])) })
 const timeline = { frames: [frame(0, 500), frame(60004, 700), frame(90000, 900)] }
+/** Without the text for the box, which has its own test. */
+const named = (thing: { readonly id: number; readonly name: string } | null | undefined) => thing && { id: thing.id, name: thing.name }
 const statsOf = (id: number) => detail.participants.find((p: any) => p.participantId === id).stats
 
 test('describes all ten players in their teams, and knows who I am', () => {
@@ -50,10 +52,23 @@ test('numbers of a player come from the match', () => {
 test('items keep their slots, an empty slot is null, unknown items keep their number', () => {
   const [first, second] = describeMatch(stored, timeline, names, things).teams[0]!.players
   assert.equal(first!.items.length, 7)
-  assert.deepEqual([first!.items[0], first!.items[6]], [{ id: 3036, name: 'Bow' }, { id: 3340, name: 'Ward' }])
+  assert.deepEqual([first!.items[0], first!.items[6]].map(named), [{ id: 3036, name: 'Bow' }, { id: 3340, name: 'Ward' }])
   assert.equal(second!.items[0], null)
-  assert.deepEqual(second!.items[6], { id: 3364, name: 'Item 3364' })
-  assert.deepEqual(first!.spells, [{ id: 4, name: 'Flash' }, { id: 14, name: 'Spell 14' }])
+  assert.deepEqual(named(second!.items[6]), { id: 3364, name: 'Item 3364' })
+  assert.deepEqual(first!.spells.map(named), [{ id: 4, name: 'Flash' }, { id: 14, name: 'Spell 14' }])
+})
+
+test('items, spells and runes carry what the box beside them shows', () => {
+  const described = parseThings(
+    [{ id: 3036, name: 'Bow', iconPath: '/x', description: '<stats><attention>35</attention> AD</stats>', price: 650, priceTotal: 3300 }],
+    [{ id: 4, name: 'Flash', iconPath: '/x', description: 'Teleports you.', cooldown: 300 }],
+    [{ id: 8112, name: 'Electrocute', iconPath: '/x', shortDesc: 'Short', longDesc: 'Long <i>quote</i>', endOfGameStatDescs: [] }])
+  const player = describeMatch(withRunes([[8112, 1, 0, 0]]), timeline, names, described).teams[0]!.players[0]!
+  assert.deepEqual(player.items[0], { id: 3036, name: 'Bow', price: 3300, cooldownSeconds: 0, lines: [[{ text: '35', tone: 'number' }, { text: ' AD', tone: null }]] })
+  assert.deepEqual(player.spells[0], { id: 4, name: 'Flash', price: 0, cooldownSeconds: 300, lines: [[{ text: 'Teleports you.', tone: null }]] })
+  assert.deepEqual(player.runes[0], { id: 8112, name: 'Electrocute', price: 0, cooldownSeconds: 0, lines: [[{ text: 'Long ', tone: null }, { text: 'quote', tone: 'quiet' }]], values: [] })
+  // An item that League removed has only its number.
+  assert.deepEqual(player.items[6], { id: 3340, name: 'Item 3340', price: 0, cooldownSeconds: 0, lines: [] })
 })
 
 test('team totals and share of kills', () => {
@@ -101,7 +116,7 @@ test('icons of all champions, known items and known spells, each once', () => {
 
 test('runes have their values with the texts of League', () => {
   const runes = runesOfFirst(withRunes([[8112, 1314, 0, 0], [8106, 5, 31, 0], [9104, 16, 5, 0], [8304, 9, 4, 5], [8347, 0, 0, 0], [8008, 328, 352, 0]]))
-  assert.deepEqual(runes, [
+  assert.deepEqual(runes.map(rune => ({ ...named(rune), values: rune.values })), [
     { id: 8112, name: 'Electrocute', values: [{ label: 'Total damage', value: '1314' }] },
     { id: 8106, name: 'Ultimate Hunter', values: [{ label: 'Stacks', value: '5' }, { label: 'Speed', value: '31%' }] },
     { id: 9104, name: 'Legend', values: [{ label: 'Completed', value: '16:05' }] },
@@ -119,7 +134,7 @@ test('a value that League could not count is left out', () => {
 test('all ten players have runes, a mode without runes has none, an unknown rune keeps its number', () => {
   const players = describeMatch(stored, timeline, names, things).teams.flatMap(team => team.players)
   assert.deepEqual(players.map(player => player.runes.length), Array(10).fill(6))
-  assert.deepEqual(players[0]!.runes[0], { id: 8230, name: 'Rune 8230', values: [] })
+  assert.deepEqual([named(players[0]!.runes[0]), players[0]!.runes[0]!.values], [{ id: 8230, name: 'Rune 8230' }, []])
   assert.deepEqual(runesOfFirst(withRunes(Array(6).fill([0, 0, 0, 0]))), [])
 })
 
