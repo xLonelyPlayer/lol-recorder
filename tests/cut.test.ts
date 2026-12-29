@@ -129,8 +129,8 @@ test('a moment of the match becomes a moment of the short video', () => {
 })
 
 test('marks move only in parts that were cut', () => {
-  const mark = (part: number) => ({ part, startMs: 50500, endMs: 54000, tags: [{ kind: 'kill' as const, label: 'Killed Ahri', atMs: 52000 }] })
+  const mark = (part: number) => ({ part, startMs: 50500, endMs: 54000, tags: [{ kind: 'kill' as const, label: 'Killed Ahri', startMs: 51000, endMs: 53000, atMs: 52000 }] })
   assert.deepEqual(withCutTimes([mark(1), mark(2)], [{ part: 1, durationMs: 60000, clips }, { part: 2, durationMs: 60000 }]), [
-    { part: 1, startMs: 10500, endMs: 14000, tags: [{ kind: 'kill', label: 'Killed Ahri', atMs: 12000 }] }, mark(2),
+    { part: 1, startMs: 10500, endMs: 14000, tags: [{ kind: 'kill', label: 'Killed Ahri', startMs: 11000, endMs: 13000, atMs: 12000 }] }, mark(2),
   ])
 })

@@ -40,9 +40,12 @@ const createGroup = ({ championId, name, isMe, total, spells }, used) => element
   element('summary', {}, createPicture('champion', { id: championId }), isMe ? `${name} (you) ` : `${name} `, ...used, element('span', {}, toCount(total))),
   createSpells(spells))
 
-/** The line of a kill, a death or an assist. It opens to show who hurt the player that died, and whom that player hurt. */
-export const createFight = ({ kind, label, fight }) => {
-  const line = element('summary', {}, label, ...(fight.isDuel ? [element('span', { className: 'quiet' }, ' 1v1')] : []))
+/**
+ * The line of a kill, a death or an assist. It opens to show who hurt the player that died, and whom that player hurt.
+ * Opening it also plays the fight, closing it leaves the video alone.
+ */
+export const createFight = ({ kind, label, fight }, play) => {
+  const line = element('summary', { onclick: event => { if (!line.parentElement.open) play(event) } }, label, ...(fight.isDuel ? [element('span', { className: 'quiet' }, ' 1v1')] : []))
   line.dataset.kind = kind
   return element('details', { className: 'fight' }, line, ...toSides(fight).flatMap(({ title, total, groups, isByVictim }) => [
     // The spells stand beside the one who used them: the victim is in the title, everyone else has a line.

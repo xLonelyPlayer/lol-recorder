@@ -2,7 +2,7 @@ import { $, createPicture, element, fetchJson, toClock, toDate } from './element
 import { createMatch, resultTexts } from './match.js'
 import { gamesBetween, groupGames, rangeOf, toHours, toTotals } from './periods.js'
 import { openSettings } from './settings.js'
-import { createRecording, showCasts, updateMarks } from './video.js'
+import { createRecording, moveVideo, showCasts, updateMarks } from './video.js'
 
 // --- Calculations ---
 
@@ -178,6 +178,8 @@ $('view').oninput = () => {
   renderGames()
 }
 window.onhashchange = showGame
+// First of all, because the controls of a video that was clicked move it too.
+window.addEventListener('keydown', moveVideo, { capture: true })
 restoreView()
 await refreshStatus()
 await showGame()

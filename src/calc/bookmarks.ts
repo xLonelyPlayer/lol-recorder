@@ -5,7 +5,8 @@ import { findFight, type Fight } from './fights.ts'
 import { locate } from './sync.ts'
 
 /** The fight is there for a kill, a death or an assist whose damage is known. Only an objective can be without me. */
-export type Tag = { readonly kind: TagKind; readonly label: string; readonly notAssisted?: true; readonly atMs: number; readonly fight?: Fight }
+export type Tag = { readonly kind: TagKind; readonly label: string; readonly notAssisted?: true; readonly startMs: number; readonly endMs: number; readonly atMs: number; readonly fight?: Fight }
+/** One or more events whose ranges touch. */
 export type Bookmark = { readonly part: number; readonly startMs: number; readonly endMs: number; readonly tags: readonly Tag[] }
 export type BookmarkRules = Pick<Settings, 'fight' | 'ultimate' | 'iconReady' | 'allObjectives'>
 
@@ -54,7 +55,7 @@ export const calculateBookmarks = (
     const startMs = Math.max(0, place.videoMs - rules.fight.beforeMs)
     const endMs = Math.min(partLength(record, place.part), place.videoMs + rules.fight.afterMs)
     const fight = findFight(event, fights)
-    return startMs < endMs ? [{ part: place.part, startMs, endMs, tags: [{ ...tag, atMs: place.videoMs, ...(fight && { fight }) }] }] : []
+    return startMs < endMs ? [{ part: place.part, startMs, endMs, tags: [{ ...tag, startMs, endMs, atMs: place.videoMs, ...(fight && { fight }) }] }] : []
   })
 
   return single
