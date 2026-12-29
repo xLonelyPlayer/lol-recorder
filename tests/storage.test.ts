@@ -14,7 +14,7 @@ const older = { ...emptyRecord, id: '2026-12-27T10-00-00' }
 test('a folder is cleaned up the way people paste it', () => {
   for (const [typed, folder] of [
     ['D:\\LoL', 'D:\\LoL'], [' "D:\\LoL videos" ', 'D:\\LoL videos'], ['d:/lol/games/', 'd:\\lol\\games'], ['D:\\a\\..\\b', 'D:\\b'], ['D:\\', 'D:\\'], ['D:\\Vídeos', 'D:\\Vídeos'],
-  ] as const) assert.deepEqual(parseWish({ folder: typed, limitGb: 200 }), { folder, limitBytes: 200 * gb }, typed)
+  ] as const) assert.deepEqual(parseWish({ folder: typed, limitGb: 200 }), { folder, limitBytes: 200 * gb, onlyEvents: false }, typed)
 })
 
 test('a folder that is not on a drive of this PC is refused', () => {
@@ -27,8 +27,14 @@ test('a maximum below 10 GB or without a number is refused', () => {
   for (const limitGb of [9.9, 0, -5, NaN, Infinity, '200', null, undefined]) {
     assert.match((parseWish({ folder: 'D:\\LoL', limitGb }) as { problem: string }).problem, /at least 10 GB/, String(limitGb))
   }
-  assert.deepEqual(parseWish({ folder: 'D:\\LoL', limitGb: 10 }), { folder: 'D:\\LoL', limitBytes: 10 * gb })
+  assert.deepEqual(parseWish({ folder: 'D:\\LoL', limitGb: 10 }), { folder: 'D:\\LoL', limitBytes: 10 * gb, onlyEvents: false })
   for (const nothing of [null, undefined, 'x', []]) assert.ok('problem' in parseWish(nothing))
+})
+
+test('only a clear yes leaves only the events, because the rest of a match is lost', () => {
+  for (const [onlyEvents, expected] of [[true, true], [false, false], ['true', false], [1, false], [undefined, false]]) {
+    assert.deepEqual(parseWish({ folder: 'D:\\LoL', limitGb: 20, onlyEvents }), { folder: 'D:\\LoL', limitBytes: 20 * gb, onlyEvents: expected })
+  }
 })
 
 test('the newest folder comes first and each folder is there once', () => {
@@ -80,18 +86,18 @@ test('saved settings keep everything else in config.json', async t => {
   const project = await temporaryFolder(t)
   await writeFile(join(project, 'config.json'), JSON.stringify({ obsPassword: 'kept', dataDir: 'X:\\data', fight: { beforeMs: 20000 } }))
   assert.deepEqual((await loadSettings(project)).recordingsDirs, ['X:\\data\\games'])
-  await saveSettings(project, { recordingsDirs: ['D:\\LoL', 'X:\\data\\games'], cleanupLimitBytes: 50 * gb })
+  await saveSettings(project, { recordingsDirs: ['D:\\LoL', 'X:\\data\\games'], cleanupLimitBytes: 50 * gb, onlyEvents: true })
   assert.deepEqual(JSON.parse(await readFile(join(project, 'config.json'), 'utf8')),
-    { obsPassword: 'kept', dataDir: 'X:\\data', fight: { beforeMs: 20000 }, recordingsDirs: ['D:\\LoL', 'X:\\data\\games'], cleanupLimitBytes: 50 * gb })
+    { obsPassword: 'kept', dataDir: 'X:\\data', fight: { beforeMs: 20000 }, recordingsDirs: ['D:\\LoL', 'X:\\data\\games'], cleanupLimitBytes: 50 * gb, onlyEvents: true })
   const loaded = await loadSettings(project)
-  assert.deepEqual([loaded.recordingsDirs, loaded.cleanupLimitBytes], [['D:\\LoL', 'X:\\data\\games'], 50 * gb])
+  assert.deepEqual([loaded.recordingsDirs, loaded.cleanupLimitBytes, loaded.onlyEvents], [['D:\\LoL', 'X:\\data\\games'], 50 * gb, true])
   assert.deepEqual(await readdir(project), ['config.json'])
 })
 
 /** Real folders, but the videos only claim to be large. */
 const setUp = async (t: TestContext, videoGb: readonly number[] = []) => {
   const data = await temporaryFolder(t)
-  let current: StorageSettings = { recordingsDirs: [join(data, 'games')], cleanupLimitBytes: 300 * gb }
+  let current: StorageSettings = { recordingsDirs: [join(data, 'games')], cleanupLimitBytes: 300 * gb, onlyEvents: false }
   const saved: StorageSettings[] = []
   const store = createStore(data, () => current.recordingsDirs)
   const ids = videoGb.map((_, index) => `2026-12-${String(index + 10)}T10-00-00`)
@@ -104,14 +110,14 @@ const setUp = async (t: TestContext, videoGb: readonly number[] = []) => {
 test('a new folder is created, saved and used at once', async t => {
   const { data, storage, store, saved } = await setUp(t)
   const folder = join(data, 'new', 'place')
-  const answer = await storage.change({ folder, limitGb: 20 })
-  assert.deepEqual(saved, [{ recordingsDirs: [folder, join(data, 'games')], cleanupLimitBytes: 20 * gb }])
+  const answer = await storage.change({ folder, limitGb: 20, onlyEvents: true })
+  assert.deepEqual(saved, [{ recordingsDirs: [folder, join(data, 'games')], cleanupLimitBytes: 20 * gb, onlyEvents: true }])
   assert.ok('saved' in answer)
   assert.deepEqual(await readdir(folder), [])
   await store.createRecord(emptyRecord)
   assert.deepEqual(await readdir(folder), [emptyRecord.id])
   const { freeBytes, ...view } = await storage.describe()
-  assert.deepEqual(view, { folder, limitGb: 20, videos: 0, usedBytes: 0 })
+  assert.deepEqual(view, { folder, limitGb: 20, onlyEvents: true, videos: 0, usedBytes: 0 })
   assert.ok(freeBytes! > 0)
 })
 

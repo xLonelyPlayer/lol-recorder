@@ -8,7 +8,8 @@ import { withDefaults } from '../calc/settings.ts'
 import type { StorageSettings } from '../calc/storage.ts'
 import type { StoredMatch } from '../calc/history.ts'
 import { defaults, type Settings } from '../data/defaults.ts'
-import type { GameRecord } from '../data/types.ts'
+import type { Clip, GameRecord } from '../data/types.ts'
+import { cutVideo } from './cut.ts'
 
 export type StoredVideo = { readonly id: string; readonly file: string; readonly bytes: number }
 
@@ -20,6 +21,8 @@ export type Store = {
   saveFile(id: string, name: string, content: Uint8Array | string): Promise<void>
   listVideos(): Promise<readonly StoredVideo[]>
   deleteVideo(id: string, file: string): Promise<void>
+  /** Leaves only these moments in a video and returns what is left. The whole video stays when this fails. */
+  cutVideo(id: string, file: string, ranges: readonly Clip[]): Promise<readonly Clip[]>
   /** Room on the drive that gets the next recording. */
   freeBytes(): Promise<number>
   /** Creates a folder for recordings, makes sure that files can be written there, and tells how much room it has. */
@@ -155,6 +158,7 @@ export const createStore = (dataDir: string, recordingsDirs: () => readonly stri
       if (!isVideoName(file)) throw new Error(`Not a video of this app: ${file}`)
       await rm(join(folder(id), file))
     },
+    cutVideo: (id, file, ranges) => cutVideo(join(folder(id), file), ranges),
     readMatches: async () => {
       const files = (await listFolder(matchesDir)).filter(file => /^\d+\.json$/.test(file)).toSorted()
       return (await Promise.all(files.map(readMatch))).filter(stored => stored !== null)
@@ -200,8 +204,8 @@ const writeConfig = (projectDir: string, config: Partial<Settings>): Promise<voi
 
 /** Changes only these settings. What the user wrote into config.json stays. */
 export const saveSettings = async (projectDir: string, change: StorageSettings): Promise<void> => {
-  const { recordingsDirs, cleanupLimitBytes } = change
-  await writeConfig(projectDir, { ...await readConfig(projectDir), recordingsDirs, cleanupLimitBytes })
+  const { recordingsDirs, cleanupLimitBytes, onlyEvents } = change
+  await writeConfig(projectDir, { ...await readConfig(projectDir), recordingsDirs, cleanupLimitBytes, onlyEvents })
 }
 
 export const loadSettings = async (projectDir: string): Promise<Settings> => {

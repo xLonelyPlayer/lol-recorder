@@ -29,6 +29,12 @@
       <label for="limit">Maximum storage in GB</label>
       <input id="limit" type="number" required min="10" step="any" aria-describedby="limit-help">
       <p id="limit-help" class="quiet">Above it, the oldest videos are deleted after each game. Kept videos and match numbers stay.</p>
+      <label for="keep">Keep from each match</label>
+      <select id="keep" aria-describedby="keep-help">
+        <option value="match">Whole match</option>
+        <option value="events">Only events</option>
+      </select>
+      <p id="keep-help" class="quiet">Only events joins your fights and objectives into one short video after the match and deletes the rest of that video for good. Earlier videos do not change. A match that you keep before it ends stays whole.</p>
       <p id="usage" class="quiet"></p>
       <p id="settings-problem" role="alert"></p>
       <button id="save-settings">Save</button>

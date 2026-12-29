@@ -1,11 +1,13 @@
+import { calculateBookmarks } from './calc/bookmarks.ts'
 import { idsToKeep, videosToDelete } from './calc/cleanup.ts'
+import { cutLength } from './calc/clips.ts'
 import { averageColor } from './calc/picture.ts'
-import { lastPart, newRecord, withNextPart, withProgress } from './calc/record.ts'
+import { lastPart, newRecord, videoName, withNextPart, withProgress } from './calc/record.ts'
 import { nextSession, recordToAdopt, recordToContinue, type Command, type SessionState } from './calc/session.ts'
 import { isForeignGame, parseSnapshot, type Snapshot } from './calc/snapshot.ts'
 import type { Settings } from './data/defaults.ts'
 import { isKnownEvent } from './data/event-tags.ts'
-import type { GameRecord } from './data/types.ts'
+import type { GameRecord, VideoPart } from './data/types.ts'
 import type { Client } from './io/client.ts'
 import type { Game } from './io/game.ts'
 import type { Obs } from './io/obs.ts'
@@ -19,6 +21,7 @@ export type Deps = {
   readonly settings: Settings
   /** Asked after each game, because the page can change it. */
   readonly cleanupLimitBytes: () => number
+  readonly onlyEvents: () => boolean
   readonly now: () => number
 }
 export type Status = { readonly phase: SessionState['phase']; readonly warnings: readonly string[] }
@@ -29,7 +32,7 @@ export type Recorder = {
   stop(): Promise<void>
 }
 
-type Problem = 'tick' | 'command' | 'lowDisk' | 'blackPicture' | 'unknownAnswer' | 'cleanup'
+type Problem = 'tick' | 'command' | 'lowDisk' | 'blackPicture' | 'unknownAnswer' | 'cleanup' | 'cut'
 type Seen = { readonly now: number; readonly body: unknown; readonly gameAnswers: boolean; readonly recordable: boolean; readonly snapshot: Snapshot | null; readonly videoMs: number | null }
 
 const saveEveryMs = 30000
@@ -41,7 +44,7 @@ const hudVisibleFromSeconds = 60
 /** What happened so far for the running game. Not stored: after a restart, doing these things again does no harm. */
 const freshProgress = (now: number) => ({ savedAt: 0, pictureAt: now, darkPictures: 0, hasHud: false, hasUnexpected: false, loggedEvents: new Set<string>() as ReadonlySet<string> })
 
-export const createRecorder = ({ game, client, obs, store, settings, cleanupLimitBytes, now }: Deps): Recorder => {
+export const createRecorder = ({ game, client, obs, store, settings, cleanupLimitBytes, onlyEvents, now }: Deps): Recorder => {
   let state: SessionState = { phase: 'idle' }
   let current: GameRecord | null = null
   let progress = freshProgress(0)
@@ -69,9 +72,10 @@ export const createRecorder = ({ game, client, obs, store, settings, cleanupLimi
   }
 
   /** The page may set the star at any time, so the stored star always wins. */
-  const save = async (record: GameRecord): Promise<void> => {
-    await store.updateRecord(record.id, stored => ({ ...record, starred: stored.starred }))
+  const save = async (record: GameRecord): Promise<GameRecord> => {
+    const saved = await store.updateRecord(record.id, stored => ({ ...record, starred: stored.starred }))
     progress = { ...progress, savedAt: now() }
+    return saved
   }
 
   const beginPart = async ({ recordable, snapshot }: Seen): Promise<void> => {
@@ -85,6 +89,7 @@ export const createRecorder = ({ game, client, obs, store, settings, cleanupLimi
       current = record
       progress = freshProgress(now())
       await report('blackPicture', null)
+      await report('cut', null)
       await log(`${continued ? 'Continue' : 'Record'} ${record.id} as ${record.championAlias || 'an unknown champion'}`)
     }
     current = withNextPart(current)
@@ -113,14 +118,39 @@ export const createRecorder = ({ game, client, obs, store, settings, cleanupLimi
     await report('cleanup', overLimit ? `Videos use more than ${limitBytes / 1e9} GB. Remove some stars to make room.` : null)
   }
 
+  /** A part without events and a part that cannot be cut stay whole. */
+  const cutToEvents = async (record: GameRecord): Promise<GameRecord> => {
+    const bookmarks = calculateBookmarks(record, settings)
+    const cutPart = async (video: VideoPart): Promise<VideoPart> => {
+      const ranges = bookmarks.filter(({ part }) => part === video.part)
+      if (video.clips || ranges.length === 0) return video
+      const clips = await store.cutVideo(record.id, videoName(video.part), ranges)
+      await log(`Kept only its events of ${record.id}/${videoName(video.part)}: ${Math.round(cutLength(clips) / 1000)} of ${Math.round(video.durationMs / 1000)} seconds`)
+      return { ...video, clips }
+    }
+    let { parts } = record
+    await attempt('cut', async () => {
+      for (const video of record.parts) {
+        const cut = await cutPart(video).catch(error => { throw new Error(`The whole video of ${record.id} stays, it could not be cut to its events: ${error.message}`) })
+        parts = parts.map(part => part === video ? cut : part)
+      }
+    })
+    return { ...record, parts }
+  }
+
   const finish = async ({ videoMs }: Pick<Seen, 'videoMs'>): Promise<void> => {
+    let isVideoClosed = false
     try {
       if (videoMs !== null) await obs.finishPart()
+      isVideoClosed = true
     } finally {
       if (current) {
-        const finished = { ...withProgress(current, null, videoMs), finished: true }
+        const recorded = withProgress(current, null, videoMs)
         // Forget the game first. If saving fails, the next game must not continue this record.
         current = null
+        // Saved as unfinished before the cut, so the page asks again for the video once it is over.
+        const isWanted = isVideoClosed && onlyEvents() && !(await save(recorded)).starred
+        const finished = { ...(isWanted ? await cutToEvents(recorded) : recorded), finished: true }
         await save(finished)
         await log(`Finished ${finished.id}`)
         await cleanUp(finished.id)

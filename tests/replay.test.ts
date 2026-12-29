@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
-import { readdir, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { calculateBookmarks } from '../src/calc/bookmarks.ts'
+import { cutLength } from '../src/calc/clips.ts'
 import { defaults, type Settings } from '../src/data/defaults.ts'
 import type { Obs, ObsStatus } from '../src/io/obs.ts'
 import { createStore } from '../src/io/store.ts'
 import { createRecorder } from '../src/recorder.ts'
 import { temporaryFolder } from './helpers.ts'
+import { mp4File } from './mp4-file.ts'
 import { rankedGame } from './ranked-game.ts'
 
 const start = Date.parse('2026-12-28T14:29:57-03:00')
@@ -18,7 +20,7 @@ const setUp = async (t: TestContext, changes: Partial<Settings> = {}) => {
   const dataDir = await temporaryFolder(t)
   const settings: Settings = { ...defaults, dataDir, recordingsDirs: [join(dataDir, 'games')], obsDir: '', obsPassword: '', ...changes }
   const store = createStore(dataDir, () => world.folders)
-  const world = { folders: settings.recordingsDirs, limitBytes: settings.cleanupLimitBytes, now: start, answer: { answers: false, body: null as unknown }, gameId: 42 as number | null, obs: 'down' as ObsStatus['state'], obsBroken: false, startPartFails: 0, finishPartFails: 0, driveMissing: false, saveFails: false, partStartedAt: 0, brightness: 90, started: [] as number[], freeBytes: 500e9 }
+  const world = { folders: settings.recordingsDirs, limitBytes: settings.cleanupLimitBytes, onlyEvents: settings.onlyEvents, now: start, answer: { answers: false, body: null as unknown }, gameId: 42 as number | null, obs: 'down' as ObsStatus['state'], obsBroken: false, startPartFails: 0, finishPartFails: 0, driveMissing: false, saveFails: false, partStartedAt: 0, brightness: 90, started: [] as number[], freeBytes: 500e9 }
   const obs: Obs = {
     start: async () => { if (!world.obsBroken && world.obs === 'down') world.obs = 'ready' },
     stop: async () => { world.obs = 'down' },
@@ -32,7 +34,7 @@ const setUp = async (t: TestContext, changes: Partial<Settings> = {}) => {
   }
   const create = () => createRecorder({
     game: { read: async () => world.answer }, client: { isUp: async () => true, gameId: async () => world.gameId, get: async () => null, getFile: async () => null },
-    obs, store: { ...store, updateRecord: async (id, change) => { if (world.saveFails) throw new Error('ENOSPC: disk full'); return store.updateRecord(id, change) }, freeBytes: async () => { if (world.driveMissing) throw new Error('ENOENT: no such drive'); return world.freeBytes } }, settings, cleanupLimitBytes: () => world.limitBytes, now: () => world.now,
+    obs, store: { ...store, updateRecord: async (id, change) => { if (world.saveFails) throw new Error('ENOSPC: disk full'); return store.updateRecord(id, change) }, freeBytes: async () => { if (world.driveMissing) throw new Error('ENOENT: no such drive'); return world.freeBytes } }, settings, cleanupLimitBytes: () => world.limitBytes, onlyEvents: () => world.onlyEvents, now: () => world.now,
   })
   const app = { recorder: create() }
   const tick = async (seconds = 1) => { world.now += seconds * 1000; await app.recorder.tick() }
@@ -306,4 +308,67 @@ test('folder and maximum change during a game: this game stays where it is, the 
   assert.deepEqual((await store.listVideos()).map(video => video.id), [next!.id])
   assert.deepEqual((await store.readRecords()).length, 2)
   assert.deepEqual(app.recorder.status().warnings, [])
+})
+
+type World = Awaited<ReturnType<typeof setUp>>
+const matchVideo = mp4File({ seconds: 1800, fps: 2, keyEvery: 2 })
+
+/** Plays the ranked game with a video on the drive. */
+const playWithVideo = async (t: TestContext, video: Buffer, during: (game: World) => void | Promise<void> = () => undefined) => {
+  const game = await setUp(t, { onlyEvents: true })
+  await game.play(rankedGame, async index => {
+    if (index !== 100) return
+    await writeFile(join(game.store.folder((await game.store.readRecords())[0]!.id), 'video-1.mp4'), video)
+    await during(game)
+  })
+  await game.silence(12)
+  const [record] = await game.store.readRecords()
+  const [stored] = await game.store.listVideos()
+  return { ...game, record: record!, bytes: stored!.bytes, log: await readFile(join(game.dataDir, 'log.txt'), 'utf8') }
+}
+
+test('only events: the video is cut to the marks and every mark is still in it', async t => {
+  const { record, settings, bytes, app, log } = await playWithVideo(t, matchVideo)
+  const [part] = record.parts
+  assert.equal(record.finished, true)
+  assert.ok(part!.durationMs > 1750e3, 'the recorded length stays')
+  const bookmarks = calculateBookmarks(record, settings)
+  assert.ok(bookmarks.length > 5)
+  for (const { startMs, endMs } of bookmarks) assert.ok(part!.clips!.some(clip => clip.startMs <= startMs && clip.endMs >= endMs), `${startMs} to ${endMs}`)
+  assert.ok(cutLength(part!.clips!) < part!.durationMs / 2)
+  assert.ok(bytes < matchVideo.length / 2)
+  assert.deepEqual(app.recorder.status(), { phase: 'clientOpen', warnings: [] })
+  assert.match(log, /only its events/)
+})
+
+test('only events: the whole video stays when the user keeps the game or turned the setting off', async t => {
+  const changes: readonly ((game: World) => void | Promise<void>)[] = [
+    async ({ store }) => { await store.updateRecord((await store.readRecords())[0]!.id, record => ({ ...record, starred: true })) },
+    ({ world }) => { world.onlyEvents = false },
+  ]
+  for (const change of changes) {
+    const { record, bytes } = await playWithVideo(t, matchVideo, change)
+    assert.deepEqual([bytes, record.parts[0]!.clips, record.finished], [matchVideo.length, undefined, true])
+  }
+})
+
+test('only events: a video that cannot be cut stays whole, with a warning', async t => {
+  const { record, bytes, app } = await playWithVideo(t, Buffer.from(matchVideo.toString('latin1').replace('soun\0', 'text\0'), 'latin1'))
+  assert.deepEqual([bytes, record.parts[0]!.clips, record.finished], [matchVideo.length, undefined, true])
+  assert.equal(app.recorder.status().warnings.length, 1)
+  assert.match(app.recorder.status().warnings[0]!, /whole video/i)
+})
+
+test('only events: a match without events keeps its whole video, without a warning', async t => {
+  const { store, world, app, play, silence } = await setUp(t, { onlyEvents: true })
+  await play(short, async index => { if (index === 100) await writeFile(join(store.folder((await store.readRecords())[0]!.id), 'video-1.mp4'), matchVideo) })
+  await silence(12)
+  assert.equal(world.obs, 'ready')
+  assert.equal((await store.listVideos())[0]!.bytes, matchVideo.length)
+  assert.deepEqual(app.recorder.status().warnings, [])
+})
+
+test('only events: a video that OBS could not finish is not touched', async t => {
+  const { record, bytes } = await playWithVideo(t, matchVideo, ({ world }) => { world.finishPartFails = 1 })
+  assert.deepEqual([bytes, record.parts[0]!.clips, record.finished], [matchVideo.length, undefined, true])
 })

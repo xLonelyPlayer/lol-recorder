@@ -17,7 +17,11 @@ export type IconSample = {
   readonly alive: boolean
 }
 
-export type VideoPart = { readonly part: number; readonly durationMs: number }
+/** A piece of a video, in the time of the whole recording. */
+export type Clip = { readonly startMs: number; readonly endMs: number }
+
+/** The length is always the recorded one. Clips are there when only they are left of the video. */
+export type VideoPart = { readonly part: number; readonly durationMs: number; readonly clips?: readonly Clip[] }
 
 export type Scores = { readonly kills: number; readonly deaths: number; readonly assists: number; readonly cs: number }
 

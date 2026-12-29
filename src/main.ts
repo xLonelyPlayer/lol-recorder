@@ -13,7 +13,7 @@ import { createStorage } from './storage.ts'
 
 const projectDir = join(import.meta.dirname, '..')
 const settings = await loadSettings(projectDir)
-/** The page can change folder and maximum while the recorder runs, so they are asked for each time. */
+/** The page can change these while the recorder runs, so they are asked for each time. */
 let current: StorageSettings = settings
 const store = createStore(settings.dataDir, () => current.recordingsDirs)
 const storage = createStorage({
@@ -26,7 +26,7 @@ const storage = createStorage({
 const client = createClient(settings.leagueDir)
 const history = createHistory({ client, store })
 const recorder = createRecorder({
-  game: createGame(), client, obs: createObs(settings), store, settings, cleanupLimitBytes: () => current.cleanupLimitBytes, now: Date.now,
+  game: createGame(), client, obs: createObs(settings), store, settings, cleanupLimitBytes: () => current.cleanupLimitBytes, onlyEvents: () => current.onlyEvents, now: Date.now,
 })
 
 const stopping = new AbortController()

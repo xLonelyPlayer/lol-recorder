@@ -17,7 +17,7 @@ type Answer = { readonly status: number; readonly headers: IncomingHttpHeaders; 
 
 const setUp = async (t: TestContext, webDir?: string) => {
   const dataDir = await temporaryFolder(t)
-  let current: StorageSettings = { recordingsDirs: [join(dataDir, 'games')], cleanupLimitBytes: 20e9 }
+  let current: StorageSettings = { recordingsDirs: [join(dataDir, 'games')], cleanupLimitBytes: 20e9, onlyEvents: false }
   const store = createStore(dataDir, () => current.recordingsDirs)
   const storage = createStorage({ store, minFreeBytes: 0, current: () => current, save: async next => { current = next } })
   await store.createRecord({ ...emptyRecord, parts: [{ part: 1, durationMs: 60000 }, { part: 2, durationMs: 5000 }], clock: [{ part: 1, gameTimeSeconds: 40, videoMs: 40000 }],
@@ -65,6 +65,14 @@ test('status, list and one game', async t => {
   assert.equal(game.finished, false)
   assert.equal(game.match, null)
   assert.deepEqual(game.bookmarks, [{ part: 1, startMs: 15000, endMs: 38000, tags: [{ kind: 'kill', label: 'Killed Ahri', atMs: 30000 }] }])
+})
+
+test('a video that was cut to its events has its new length and its marks in the new places', async t => {
+  const { json, store } = await setUp(t)
+  await store.updateRecord(id, record => ({ ...record, parts: [{ part: 1, durationMs: 60000, clips: [{ startMs: 14500, endMs: 38500 }] }] }))
+  const game = await json(`/api/games/${id}`)
+  assert.deepEqual(game.parts, [{ part: 1, durationMs: 24000, bytes: 1000 }])
+  assert.deepEqual(game.bookmarks, [{ part: 1, startMs: 500, endMs: 23500, tags: [{ kind: 'kill', label: 'Killed Ahri', atMs: 15500 }] }])
 })
 
 test('video: whole, range, impossible range, and a file that grows', async t => {
@@ -202,15 +210,15 @@ test('every file that the page loads is served', async t => {
 test('settings are read and changed by the page only', async t => {
   const { ask, json, dataDir, origin } = await setUp(t)
   const { freeBytes, ...view } = await json('/api/settings')
-  assert.deepEqual(view, { folder: join(dataDir, 'games'), limitGb: 20, videos: 1, usedBytes: 1000 })
+  assert.deepEqual(view, { folder: join(dataDir, 'games'), limitGb: 20, onlyEvents: false, videos: 1, usedBytes: 1000 })
   assert.ok(freeBytes > 0)
-  const body = JSON.stringify({ folder: join(dataDir, 'Vídeos do LoL'), limitGb: 15 })
+  const body = JSON.stringify({ folder: join(dataDir, 'Vídeos do LoL'), limitGb: 15, onlyEvents: true })
   assert.equal((await ask('/api/settings', { method: 'POST', body })).status, 403)
   assert.equal((await ask('/api/settings', { method: 'POST', body, headers: { Origin: 'http://evil.test' } })).status, 403)
   assert.equal((await json('/api/settings')).limitGb, 20)
   assert.equal((await ask('/api/settings', { method: 'POST', body, headers: { Origin: origin } })).status, 200)
   const changed = await json('/api/settings')
-  assert.deepEqual([changed.folder, changed.limitGb, changed.videos], [join(dataDir, 'Vídeos do LoL'), 15, 1])
+  assert.deepEqual([changed.folder, changed.limitGb, changed.onlyEvents, changed.videos], [join(dataDir, 'Vídeos do LoL'), 15, true, 1])
   assert.equal((await json('/api/games'))[0].hasVideo, true)
   assert.equal((await ask(`/video/${id}/1`)).body.length, 1000)
   for (const bad of ['', '{', 'null', '[]', '{"folder":"x","limitGb":20}', JSON.stringify({ folder: dataDir, limitGb: 1 })]) {
