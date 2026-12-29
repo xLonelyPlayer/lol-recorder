@@ -18,19 +18,19 @@ const match = (gameId: number, changes: { readonly start?: number; readonly cham
   puuid: 'puuid-0',
   match: { gameId, gameCreation: changes.start ?? emptyRecord.startedAt, gameDuration: 1500, queueId: changes.queueId ?? 420, gameMode: 'CLASSIC',
     participantIdentities: [{ participantId: 3, player: { puuid: 'puuid-0' } }],
-    participants: [{ participantId: 3, championId: changes.championId ?? 163, stats: { win: true, kills: 5, deaths: 2, assists: 7, totalMinionsKilled: 100, neutralMinionsKilled: 20, ...changes.stats } }] },
+    participants: [{ participantId: 3, championId: changes.championId ?? 163, stats: { win: true, goldEarned: 9500, ...changes.stats } }] },
 })
 const minutes = (count: number) => emptyRecord.startedAt + count * 60000
 
-test('row has champion, result, KDA, CS, duration, queue and date', () => {
+test('row has champion, result, gold, duration, queue and date', () => {
   const [row] = listRows([{ puuid: 'puuid-0', match: detail }], [], names, none)
   const mine = detail.participants[detail.participantIdentities.findIndex((i: any) => i.player.puuid === 'puuid-0')].stats
   assert.deepEqual(row, {
     key: '5000', recordId: null, startedAt: detail.gameCreation, championId: 163, champion: 'Taliyah', result: 'win',
-    scores: { kills: mine.kills, deaths: mine.deaths, assists: mine.assists, cs: mine.totalMinionsKilled + mine.neutralMinionsKilled },
-    durationSeconds: 2047, queue: 'Ranqueada Solo/Duo', hasVideo: false, starred: false,
+    gold: mine.goldEarned, durationSeconds: 2047, queue: 'Ranqueada Solo/Duo', hasVideo: false, starred: false,
   })
-  assert.equal(listRows([match(1)], [], names, none)[0]!.scores.cs, 120)
+  assert.ok(mine.goldEarned > 0)
+  assert.equal(listRows([match(1, { stats: { goldEarned: undefined } })], [], names, none)[0]!.gold, null)
 })
 
 test('a match keeps the player of the account that stored it', () => {
@@ -42,7 +42,7 @@ test('a match keeps the player of the account that stored it', () => {
   for (const [puuid, participant] of winners) {
     const [row] = listRows([{ puuid, match: detail }], [], names, none)
     assert.equal(row!.championId, participant.championId)
-    assert.equal(row!.scores.kills, participant.stats.kills)
+    assert.equal(row!.gold, participant.stats.goldEarned)
     assert.equal(row!.result, participant.stats.win ? 'win' : 'loss')
   }
 })
@@ -82,10 +82,10 @@ test('two recordings never share one match', () => {
   assert.deepEqual(rows.map(row => [row.recordId, row.result]), [['2026-12-28T21-14-33', 'unknown'], [emptyRecord.id, 'win']])
 })
 
-test('a recording without a match has result unknown and its own scores', () => {
-  const [row] = listRows([], [{ ...emptyRecord, championAlias: 'Bard', gameTimeSeconds: 1749.3, scores: { kills: 1, deaths: 2, assists: 3, cs: 4 } }], names, none)
+test('a recording without a match has result and gold unknown', () => {
+  const [row] = listRows([], [{ ...emptyRecord, championAlias: 'Bard', gameTimeSeconds: 1749.3 }], names, none)
   assert.deepEqual(row, { key: emptyRecord.id, recordId: emptyRecord.id, startedAt: emptyRecord.startedAt, championId: 432, champion: 'Bardo', result: 'unknown',
-    scores: { kills: 1, deaths: 2, assists: 3, cs: 4 }, durationSeconds: 1749, queue: 'CLASSIC', hasVideo: false, starred: false })
+    gold: null, durationSeconds: 1749, queue: 'CLASSIC', hasVideo: false, starred: false })
 })
 
 test('unknown champions and queues still give a readable row', () => {

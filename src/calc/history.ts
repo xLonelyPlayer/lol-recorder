@@ -1,4 +1,4 @@
-import type { GameRecord, Scores } from '../data/types.ts'
+import type { GameRecord } from '../data/types.ts'
 
 /** Match detail exactly as the League client sent it, with the account that played it. */
 export type StoredMatch = { readonly puuid: string; readonly match: unknown }
@@ -16,7 +16,8 @@ export type Row = {
   readonly championId: number | null
   readonly champion: string
   readonly result: 'win' | 'loss' | 'remake' | 'unknown'
-  readonly scores: Scores
+  /** Total gold earned. Only the match has it, the running game reports just the gold in hand. */
+  readonly gold: number | null
   readonly durationSeconds: number
   readonly queue: string
   readonly hasVideo: boolean
@@ -24,7 +25,7 @@ export type Row = {
 }
 
 type Fields = Readonly<Record<string, unknown>>
-type Match = Pick<Row, 'result' | 'scores' | 'startedAt' | 'durationSeconds'> & {
+type Match = Pick<Row, 'result' | 'gold' | 'startedAt' | 'durationSeconds'> & {
   readonly gameId: number
   readonly championId: number
   readonly queueId: unknown
@@ -56,12 +57,7 @@ const parseMatch = ({ puuid, match }: StoredMatch): Match | null => {
     championId: number(me['championId']),
     players: list(game['participantIdentities']).map(({ participantId, player }) => [String(fields(player)['gameName']), championIds.get(participantId) ?? 0]),
     result: stats['gameEndedInEarlySurrender'] === true ? 'remake' : stats['win'] === true ? 'win' : 'loss',
-    scores: {
-      kills: number(stats['kills']),
-      deaths: number(stats['deaths']),
-      assists: number(stats['assists']),
-      cs: number(stats['totalMinionsKilled']) + number(stats['neutralMinionsKilled']),
-    },
+    gold: typeof stats['goldEarned'] === 'number' ? stats['goldEarned'] : null,
   }
 }
 
@@ -111,7 +107,7 @@ const toRow = (match: Match | null, record: GameRecord | null, names: Names, rec
     championId: match?.championId ?? champion?.id ?? null,
     champion: champion?.name ?? (record?.championAlias || `Champion ${match?.championId ?? 'unknown'}`),
     result: match?.result ?? 'unknown',
-    scores: match?.scores ?? record?.scores ?? { kills: 0, deaths: 0, assists: 0, cs: 0 },
+    gold: match?.gold ?? null,
     durationSeconds: Math.round(match?.durationSeconds ?? record?.gameTimeSeconds ?? 0),
     queue: queue?.name ?? match?.gameMode ?? record?.gameMode ?? '',
     hasVideo: record !== null && recordsWithVideo.has(record.id),

@@ -16,7 +16,9 @@ const resultTexts = { win: 'Win', loss: 'Loss', remake: 'Remake', unknown: 'No r
 const twoDigits = number => String(number).padStart(2, '0')
 const toClock = ms => `${Math.floor(ms / 60000)}:${twoDigits(Math.floor(ms / 1000) % 60)}`
 const toDate = ms => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-const toKda = ({ kills, deaths, assists }) => `${kills}/${deaths}/${assists}`
+const toGold = gold => gold == null ? 'No gold data' : `${gold.toLocaleString()} gold`
+/** What the page leaves out, shown when the mouse rests on a game. */
+const toDetails = row => `${resultTexts[row.result]}, ${row.queue}, ${toDate(row.startedAt)}`
 const toPercent = (ms, durationMs) => `${Math.min(100, Math.max(0, ms / durationMs * 100))}%`
 
 /** Above the line: I did well. Below: I died. On the line: objectives. */
@@ -62,22 +64,16 @@ const createIcon = championId => {
   return icon
 }
 
-const createResult = result => {
-  const text = element('span', { className: 'result' }, resultTexts[result])
-  text.dataset.result = result
-  return text
-}
-
 const createGame = game => {
   const details = [
     createIcon(game.championId),
     element('span', { className: 'champion' }, game.champion),
-    element('span', { className: 'kda' }, toKda(game.scores)),
-    element('span', { className: 'facts' }, createResult(game.result), `, ${toClock(game.durationSeconds * 1000)}, ${game.scores.cs} CS`),
-    element('span', { className: 'when' }, `${game.queue}, ${toDate(game.startedAt)}`),
+    element('span', { className: 'duration' }, toClock(game.durationSeconds * 1000)),
+    element('span', { className: 'gold' }, toGold(game.gold)),
   ]
-  if (!game.hasVideo) return element('li', {}, element('div', { className: 'game' }, ...details))
-  const link = element('a', { id: `open-${game.key}`, className: 'game', href: `#${game.key}` }, ...details, element('span', { className: 'badge' }, 'Video'))
+  const title = toDetails(game)
+  if (!game.hasVideo) return element('li', {}, element('div', { className: 'game', title }, ...details))
+  const link = element('a', { id: `open-${game.key}`, className: 'game', href: `#${game.key}`, title }, ...details)
   const star = createStarButton(game)
   star.id = `star-${game.key}`
   return element('li', {}, link, star)
@@ -141,9 +137,9 @@ const showGame = async () => {
     if (location.hash.slice(1) !== key) return // another game was picked while this one loaded
     isShownGameRunning = finished === false
     $('game').replaceChildren(
-      element('div', { className: 'title' },
-        element('h1', {}, `${row.champion} ${toKda(row.scores)}`),
-        element('p', {}, createResult(row.result), `, ${toClock(row.durationSeconds * 1000)}, ${row.scores.cs} CS, ${row.queue}, ${toDate(row.startedAt)}`),
+      element('div', { className: 'title', title: toDetails(row) },
+        element('h1', {}, row.champion),
+        element('p', {}, `${toClock(row.durationSeconds * 1000)}, `, element('span', { className: 'gold' }, toGold(row.gold))),
         ...(parts.length > 0 ? [createStarButton(row)] : [])),
       ...(parts.length > 0
         ? parts.map(part => createPart(row, part, bookmarks.filter(bookmark => bookmark.part === part.part), parts.length > 1))

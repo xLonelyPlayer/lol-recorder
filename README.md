@@ -4,7 +4,7 @@ Records every League of Legends game on this PC and marks your fights in the vid
 
 - Starts OBS when the League client opens, records each game from start to end, and closes OBS after the client closes.
 - Marks your kills, deaths and assists, epic monsters of either team, and turrets and inhibitors you helped to destroy.
-- Keeps your match history: champion, result, KDA, CS, duration and queue. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays.
+- Keeps your match history: champion, duration and total gold. Rest the mouse on a game for its result, queue and date. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays. Gold and result need the open client for about two minutes after a game. If you close it sooner, the list says "No gold data" until the client opens again.
 - Shows matches, videos and marks at <http://127.0.0.1:4747>.
 - Deletes the oldest videos above 300 GB. Games that you keep with the button are never deleted.
 

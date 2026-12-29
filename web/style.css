@@ -32,17 +32,15 @@ header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .25rem 2rem; 
 nav { padding: 1rem .75rem; }
 nav li { position: relative; }
 .game { display: grid; grid-template-columns: 3rem 1fr auto; column-gap: .75rem; padding: .5rem .75rem; border-radius: .25rem; color: inherit; text-decoration: none; }
+/* Without a video there is nothing to open. */
+div.game { opacity: .6; }
 a.game:hover { background: var(--raised); }
 a.game[aria-current] { background: var(--raised); box-shadow: inset 4px 0 var(--gold); }
-.icon { grid-row: 1 / 4; width: 3rem; height: 3rem; margin-top: .25rem; border-radius: 50%; background: var(--line); }
+.icon { grid-row: 1 / 3; width: 3rem; height: 3rem; border-radius: 50%; background: var(--line); }
 .champion { font-size: 1.125rem; font-weight: 600; }
-.kda { font-size: 1.125rem; font-stretch: 75%; text-align: right; }
-.facts { grid-column: 2; }
-.when { grid-column: 2 / 4; font-size: .875rem; color: var(--quiet); }
-.badge { grid-area: 2 / 3; margin-right: 3.75rem; color: var(--gold); }
-.result { font-weight: 600; }
-[data-result="win"] { color: var(--good); }
-[data-result="loss"] { color: var(--bad); }
+.duration { font-size: 1.125rem; font-variant-numeric: tabular-nums; text-align: right; }
+.gold { color: var(--gold); font-variant-numeric: tabular-nums; }
+nav .gold { grid-column: 2; }
 
 main { padding: 1.5rem 2rem 3rem; }
 /* Keeps the whole video and its timeline on screen, also in a low window. */
