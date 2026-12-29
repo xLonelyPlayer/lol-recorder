@@ -17,18 +17,17 @@ const createAmount = (value, tone) => {
   return cell
 }
 
-/** One group of rows for each player, turret, minion or monster, with a row for each of its spells. */
-const createTable = (title, groups) => element('table', { className: 'damage' },
-  element('caption', {}, title),
+const createSpells = spells => element('table', {},
   element('thead', {}, element('tr', {}, ...['Spell', ...amounts.map(([, name]) => name), 'Total'].map(name => element('th', { scope: 'col' }, name)))),
-  ...groups.map(({ championId, name, isMe, total, spells }) => element('tbody', {},
-    element('tr', {},
-      element('th', { scope: 'rowgroup', colSpan: 4 }, createPicture('champion', { id: championId }), isMe ? `${name} (you)` : name),
-      element('td', {}, toCount(total))),
-    ...spells.map(spell => element('tr', {},
-      element('th', { scope: 'row', title: spell.name === 'Other' ? 'Items, runes and everything else that Riot sends without a name' : '' }, spell.name),
-      ...amounts.map(([kind]) => createAmount(spell[kind], kind)),
-      element('td', {}, toCount(spell.total)))))))
+  element('tbody', {}, ...spells.map(spell => element('tr', {},
+    element('th', { scope: 'row', title: spell.name === 'Other' ? 'Items, runes and everything else that Riot sends without a name' : '' }, spell.name),
+    ...amounts.map(([kind]) => createAmount(spell[kind], kind)),
+    element('td', {}, toCount(spell.total))))))
+
+/** One line for each player, turret, minion or monster. It opens to show the spells. */
+const createGroup = ({ championId, name, isMe, total, spells }) => element('details', { className: 'damage' },
+  element('summary', {}, createPicture('champion', { id: championId }), isMe ? `${name} (you) ` : `${name} `, element('span', {}, toCount(total))),
+  createSpells(spells))
 
 /** Closed at first: who hurt the player that died, and whom that player hurt. */
 export const createFight = fight => {
@@ -37,5 +36,5 @@ export const createFight = fight => {
     element('summary', {}, toSummary(fight)),
     ...[[`Damage to ${name}`, fight.received], [`Damage from ${name}`, fight.dealt]]
       .filter(([, groups]) => groups.length > 0)
-      .map(([title, groups]) => createTable(title, groups)))
+      .flatMap(([title, groups]) => [element('h3', {}, title), ...groups.map(createGroup)]))
 }
