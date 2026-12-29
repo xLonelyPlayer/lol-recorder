@@ -99,6 +99,16 @@ output strong { color: var(--text); }
 .minutes span { position: absolute; transform: translateX(-50%); }
 .minutes span:first-child { transform: none; }
 
+/* Runes */
+.runes { margin-bottom: 1.75rem; }
+.runes ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem 1.25rem; margin-top: .5rem; }
+.runes li { display: flex; gap: .75rem; }
+.runes .picture { width: 2.5rem; height: 2.5rem; }
+.picture.rune { border-radius: 50%; }
+.runes strong, .runes span { display: block; line-height: 1.35; }
+.runes strong { font-weight: 600; }
+.runes div > span { font-size: .875rem; font-variant-numeric: tabular-nums; }
+
 /* All players */
 table { width: 100%; margin-bottom: 1.25rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 caption { padding: 0 .5rem .35rem; text-align: left; }
@@ -116,8 +126,11 @@ td strong, td small { display: block; overflow: hidden; text-overflow: ellipsis;
 td strong { font-weight: 600; }
 td small { font-size: .8125rem; color: var(--quiet); }
 .items .picture { margin-left: .15rem; }
+.rune-table th:not(:first-child), .rune-table td:not(:first-child) { text-align: left; }
+.rune-table td > .picture { margin-right: .35rem; }
+.rune-table tbody + tbody { border-top: 1.25rem solid transparent; }
 @container (max-width: 44rem) {
-  th:nth-child(6), td:nth-child(6) { display: none; }
+  table:not(.rune-table) :is(th, td):nth-child(6) { display: none; }
   .items .picture { width: 1.4rem; height: 1.4rem; }
   th, td { padding-inline: .35rem; }
 }

@@ -4,7 +4,7 @@ Records every League of Legends game on this PC and marks your fights in the vid
 
 - Starts OBS when the League client opens, records each game from start to end, and closes OBS after the client closes.
 - Marks your kills, deaths and assists, epic monsters of either team, and turrets and inhibitors you helped to destroy.
-- Keeps your match history: champion, duration and total gold. Open a game to see your numbers, items, and gold and CS at each minute, with all ten players below. Click a player to put that player in the main card. "Make bigger" shows the video over the whole window, with its timeline and events. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays. Numbers and graphs need the open client for about two minutes after a game. If you close it sooner, the list says "No gold data" until the client opens again.
+- Keeps your match history: champion, duration and total gold. Open a game to see your numbers, items, and gold and CS at each minute, and your runes with what each one did. All ten players are below, also with their runes. Click a player to put that player in the main card. "Make bigger" shows the video over the whole window, with its timeline and events. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays. Numbers and graphs need the open client for about two minutes after a game. If you close it sooner, the list says "No gold data" until the client opens again.
 - Shows matches, videos and marks at <http://127.0.0.1:4747>.
 - Deletes the oldest videos above 300 GB. Games that you keep with the button are never deleted.
 
@@ -63,7 +63,7 @@ Marks are calculated from the stored events each time, so changing `fight` also 
 | `games/<start time>/game.json` | Events, scores and the link between game time and video time |
 | `matches/<game ID>.json` | Full result of each match with all ten players, as the League client sent it |
 | `timelines/<game ID>.json` | Gold, CS and more of each player at every minute, as the League client sent it |
-| `assets/` | Names and pictures of champions, items and spells, and queue names, from the League client |
+| `assets/` | Names and pictures of champions, items, spells and runes, and queue names, from the League client |
 | `window/` | Size, position and cache of the app window |
 | `log.txt` | What the recorder did, and every problem |
 

@@ -20,6 +20,7 @@ const championFile = 'champion-summary.json'
 const queueFile = 'queues.json'
 const itemFile = 'items.json'
 const spellFile = 'summoner-spells.json'
+const runeFile = 'perks.json'
 
 export const iconFile = (kind: Icon['kind'], id: number): string => `${kind}-${id}.png`
 
@@ -27,7 +28,7 @@ const readJson = async (store: Store, name: string): Promise<unknown> => JSON.pa
 
 export const readNames = async (store: Store): Promise<Names> => parseNames(await readJson(store, championFile), await readJson(store, queueFile))
 
-export const readThings = async (store: Store): Promise<Things> => parseThings(await readJson(store, itemFile), await readJson(store, spellFile))
+export const readThings = async (store: Store): Promise<Things> => parseThings(await readJson(store, itemFile), await readJson(store, spellFile), await readJson(store, runeFile))
 
 /** Everything the list of games shows. */
 export const readRows = async (store: Store): Promise<readonly Row[]> => {
@@ -52,6 +53,7 @@ export const createHistory = ({ client, store, wait = sleep }: { readonly client
       saveFromClient('/lol-game-queues/v1/queues', queueFile),
       saveFromClient('/lol-game-data/assets/v1/items.json', itemFile),
       saveFromClient('/lol-game-data/assets/v1/summoner-spells.json', spellFile),
+      saveFromClient('/lol-game-data/assets/v1/perks.json', runeFile),
     ])
     hasNames = saved.every(Boolean)
   }

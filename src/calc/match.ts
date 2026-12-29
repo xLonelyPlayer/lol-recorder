@@ -3,13 +3,16 @@ import type { Names, StoredMatch } from './history.ts'
 
 /** An item or a summoner spell, with the place of its picture in the League client. */
 type Thing = { readonly name: string; readonly iconPath: string }
-export type Things = { readonly items: ReadonlyMap<number, Thing>; readonly spells: ReadonlyMap<number, Thing> }
+/** Texts say what the values of a rune mean, such as "Total damage: @eogvar1@". */
+type RuneThing = Thing & { readonly texts: readonly string[] }
+export type Things = { readonly items: ReadonlyMap<number, Thing>; readonly spells: ReadonlyMap<number, Thing>; readonly runes: ReadonlyMap<number, RuneThing> }
 
-export const iconKinds = ['champion', 'item', 'spell'] as const
+export const iconKinds = ['champion', 'item', 'spell', 'rune'] as const
 export type IconKind = typeof iconKinds[number]
 export type Icon = { readonly kind: IconKind; readonly id: number; readonly path: string }
 
 type Named = { readonly id: number; readonly name: string }
+export type Rune = Named & { readonly values: readonly { readonly label: string; readonly value: string }[] }
 
 export type Player = {
   readonly id: number
@@ -21,6 +24,8 @@ export type Player = {
   readonly spells: readonly Named[]
   /** Seven slots, the last one is the trinket. */
   readonly items: readonly (Named | null)[]
+  /** The keystone, three more of its tree, two of the second tree. Empty in modes without runes. */
+  readonly runes: readonly Rune[]
   readonly kills: number
   readonly deaths: number
   readonly assists: number
@@ -64,13 +69,45 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 const toThings = (value: unknown): ReadonlyMap<number, Thing> =>
   new Map(list(value).map(({ id, name, iconPath }) => [number(id), { name: String(name), iconPath: String(iconPath) }]))
 
-export const parseThings = (items: unknown, spells: unknown): Things => ({ items: toThings(items), spells: toThings(spells) })
+const variablesOf = (text: string): readonly string[] => text.match(/@eogvar\d@/g) ?? []
+
+/** League describes a time of Lethal Tempo with its damage value. A time that shares a value with another text is not true. */
+const isTrueText = (text: string, _index: number, texts: readonly string[]): boolean =>
+  !text.includes('@:@') || !texts.some(other => other !== text && variablesOf(other).some(variable => text.includes(variable)))
+
+const textsOf = (rune: Fields): readonly string[] => (Array.isArray(rune['endOfGameStatDescs']) ? rune['endOfGameStatDescs'] : [])
+  .flatMap(text => String(text).split('<br>'))
+  .map(text => text.replace(/<[^>]*>/g, ''))
+  .filter(text => variablesOf(text).length > 0)
+  .filter(isTrueText)
+
+const toRuneThings = (value: unknown): ReadonlyMap<number, RuneThing> => {
+  const texts = new Map(list(value).map(rune => [number(rune['id']), textsOf(rune)]))
+  return new Map([...toThings(value)].map(([id, thing]) => [id, { ...thing, texts: texts.get(id) ?? [] }]))
+}
+
+export const parseThings = (items: unknown, spells: unknown, runes: unknown): Things => ({ items: toThings(items), spells: toThings(spells), runes: toRuneThings(runes) })
 
 const framesOf = (timeline: unknown): readonly Fields[] => list(fields(timeline)['frames'])
 export const hasFrames = (timeline: unknown): boolean => framesOf(timeline).length > 0
 
 const itemIdsOf = (participant: Fields): readonly number[] => itemSlots.map(slot => number(fields(participant['stats'])[slot]))
 const spellIdsOf = (participant: Fields): readonly number[] => [number(participant['spell1Id']), number(participant['spell2Id'])]
+const runeSlots = [0, 1, 2, 3, 4, 5]
+const runeIdsOf = (participant: Fields): readonly number[] => runeSlots.map(slot => number(fields(participant['stats'])[`perk${slot}`]))
+
+/** League sends a negative value when it could not count one. */
+const isCounted = (text: string, values: readonly number[]): boolean => variablesOf(text).every(variable => (values[Number(variable.at(-2)) - 1] ?? 0) >= 0)
+
+/** Fills the values of a rune into one of its texts. Seconds that come as one value get two digits. */
+const fillText = (text: string, values: readonly number[]): { readonly label: string; readonly value: string } => {
+  const valueOf = (place: string): string => String(values[Number(place) - 1] ?? 0)
+  const filled = text
+    .replace(/:@eogvar(\d)@(?!@)/g, (_, place) => `:${valueOf(place).padStart(2, '0')}`)
+    .replace(/@eogvar(\d)@/g, (_, place) => valueOf(place))
+  const split = filled.indexOf(': ')
+  return { label: filled.slice(0, Math.max(0, split)), value: split < 0 ? filled : filled.slice(split + 2) }
+}
 
 /** Every picture that the stored games show, each one once. */
 export const iconsOf = (stored: readonly StoredMatch[], recordedChampionIds: readonly number[], things: Things): readonly Icon[] => {
@@ -82,6 +119,7 @@ export const iconsOf = (stored: readonly StoredMatch[], recordedChampionIds: rea
     ...[...championIds].map(id => ({ kind: 'champion' as const, id, path: `/lol-game-data/assets/v1/champion-icons/${id}.png` })),
     ...known('item', participants.flatMap(itemIdsOf), things.items),
     ...known('spell', participants.flatMap(spellIdsOf), things.spells),
+    ...known('rune', participants.flatMap(runeIdsOf), things.runes),
   ]
 }
 
@@ -111,6 +149,12 @@ export const describeMatch = ({ puuid, match }: StoredMatch, timeline: unknown, 
       level: stat('champLevel'),
       spells: spellIdsOf(participant).map(spell => ({ id: spell, name: things.spells.get(spell)?.name ?? `Spell ${spell}` })),
       items: itemIdsOf(participant).map(item => item === 0 ? null : { id: item, name: things.items.get(item)?.name ?? `Item ${item}` }),
+      runes: runeIdsOf(participant).flatMap((rune, slot) => {
+        if (rune === 0) return []
+        const values = [1, 2, 3].map(place => stat(`perk${slot}Var${place}`))
+        const texts = (things.runes.get(rune)?.texts ?? []).filter(text => isCounted(text, values))
+        return [{ id: rune, name: things.runes.get(rune)?.name ?? `Rune ${rune}`, values: texts.map(text => fillText(text, values)) }]
+      }),
       kills: stat('kills'),
       deaths: stat('deaths'),
       assists: stat('assists'),
