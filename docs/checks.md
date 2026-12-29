@@ -69,3 +69,9 @@ Still open: OBS closing 30 s after the League client, and the start with Windows
 - OBS accepts a connection about 25 ms before its scenes are loaded, and refuses requests with code 207 until then. The recorder now waits.
 - `rawChampionName` is `game_character_displayname_<name>` for most champions. For Seraphine it ended in `_Name`. The match result now corrects names of a recording.
 - The first request for the match list, right after a game, got no answer within 2 seconds. It now has 20 seconds, like the timelines.
+
+**Runes (December 29)**
+
+- A match has six runes per player with three values each. `/lol-game-data/assets/v1/perks.json` says in `endOfGameStatDescs` what each value means. All 1,740 runes of 31 matches had a name and readable values.
+- League's text for Lethal Tempo uses the damage as a time, so that line is left out. Celerity had the value -2147483648 twice, so negative values are left out too.
+- The small stat runes are not in the match result. ARAM: Mayhem has no runes.

@@ -9,7 +9,19 @@ const stored = { puuid: 'puuid-0', match: detail }
 const names = parseNames([{ id: 163, name: 'Taliyah', alias: 'Taliyah' }], [])
 const things = parseThings(
   [{ id: 3340, name: 'Ward', iconPath: '/items/ward.png' }, { id: 3036, name: 'Bow', iconPath: '/items/bow.png' }],
-  [{ id: 4, name: 'Flash', iconPath: '/spells/flash.png' }])
+  [{ id: 4, name: 'Flash', iconPath: '/spells/flash.png' }],
+  [
+    { id: 8112, name: 'Electrocute', iconPath: '/runes/electrocute.png', endOfGameStatDescs: ['Total damage: @eogvar1@'] },
+    { id: 8106, name: 'Ultimate Hunter', iconPath: '/runes/hunter.png', endOfGameStatDescs: ['Stacks: @eogvar1@', 'Speed: <speed>@eogvar2@%</speed>'] },
+    { id: 9104, name: 'Legend', iconPath: '/runes/legend.png', endOfGameStatDescs: ['Completed: @eogvar1@:@eogvar2@'] },
+    { id: 8304, name: 'Footwear', iconPath: '/runes/footwear.png', endOfGameStatDescs: ['Arrived: @eogvar1@:@eogvar2@@eogvar3@'] },
+    { id: 8347, name: 'Insight', iconPath: '/runes/insight.png', endOfGameStatDescs: ['--'] },
+    { id: 8008, name: 'Lethal Tempo', iconPath: '/runes/tempo.png', endOfGameStatDescs: ['Time at full speed: @eogvar1@:@eogvar2@<br>Damage: @eogvar2@'] },
+  ])
+/** The match with other runes for the first player: ID and three values each. */
+const withRunes = (runes: readonly (readonly [number, number, number, number])[]) => ({ puuid: 'puuid-0', match: { ...detail, participants: detail.participants.map((participant: any) => participant.participantId !== 1 ? participant : { ...participant,
+  stats: { ...participant.stats, ...Object.fromEntries(runes.flatMap(([id, ...values], i) => [[`perk${i}`, id], ...values.map((value, n) => [`perk${i}Var${n + 1}`, value])])) } }) } })
+const runesOfFirst = (match: ReturnType<typeof withRunes>) => describeMatch(match, timeline, names, things).teams[0]!.players[0]!.runes
 const frame = (timestamp: number, gold: number) => ({ timestamp, events: [], participantFrames: Object.fromEntries(
   Array.from({ length: 10 }, (_, i) => [i + 1, { participantId: i + 1, totalGold: gold + i, minionsKilled: gold / 100, jungleMinionsKilled: i }])) })
 const timeline = { frames: [frame(0, 500), frame(60004, 700), frame(90000, 900)] }
@@ -85,4 +97,33 @@ test('icons of all champions, known items and known spells, each once', () => {
   assert.deepEqual(icons.find(icon => icon.kind === 'item' && icon.id === 3340), { kind: 'item', id: 3340, path: '/items/ward.png' })
   assert.deepEqual(icons.filter(icon => icon.kind === 'spell'), [{ kind: 'spell', id: 4, path: '/spells/flash.png' }])
   assert.ok(!files.includes('item-3364'))
+})
+
+test('runes have their values with the texts of League', () => {
+  const runes = runesOfFirst(withRunes([[8112, 1314, 0, 0], [8106, 5, 31, 0], [9104, 16, 5, 0], [8304, 9, 4, 5], [8347, 0, 0, 0], [8008, 328, 352, 0]]))
+  assert.deepEqual(runes, [
+    { id: 8112, name: 'Electrocute', values: [{ label: 'Total damage', value: '1314' }] },
+    { id: 8106, name: 'Ultimate Hunter', values: [{ label: 'Stacks', value: '5' }, { label: 'Speed', value: '31%' }] },
+    { id: 9104, name: 'Legend', values: [{ label: 'Completed', value: '16:05' }] },
+    { id: 8304, name: 'Footwear', values: [{ label: 'Arrived', value: '9:45' }] },
+    { id: 8347, name: 'Insight', values: [] },
+    // League describes its time with the damage value, so only the damage is true.
+    { id: 8008, name: 'Lethal Tempo', values: [{ label: 'Damage', value: '352' }] },
+  ])
+})
+
+test('a value that League could not count is left out', () => {
+  assert.deepEqual(runesOfFirst(withRunes([[8112, -2147483648, 0, 0], [8106, 5, -1, 0]])).slice(0, 2).map(rune => rune.values), [[], [{ label: 'Stacks', value: '5' }]])
+})
+
+test('all ten players have runes, a mode without runes has none, an unknown rune keeps its number', () => {
+  const players = describeMatch(stored, timeline, names, things).teams.flatMap(team => team.players)
+  assert.deepEqual(players.map(player => player.runes.length), Array(10).fill(6))
+  assert.deepEqual(players[0]!.runes[0], { id: 8230, name: 'Rune 8230', values: [] })
+  assert.deepEqual(runesOfFirst(withRunes(Array(6).fill([0, 0, 0, 0]))), [])
+})
+
+test('pictures of runes are fetched once', () => {
+  const runes = iconsOf([withRunes([[8112, 1, 0, 0]]), withRunes([[8112, 2, 0, 0]])], [], things).filter(icon => icon.id === 8112)
+  assert.deepEqual(runes, [{ kind: 'rune', id: 8112, path: '/runes/electrocute.png' }])
 })

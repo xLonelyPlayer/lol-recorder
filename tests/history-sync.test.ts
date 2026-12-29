@@ -23,6 +23,7 @@ const setUp = async (t: TestContext) => {
     if (path.startsWith('/lol-match-history/v1/game-timelines/')) return world.noTimeline.includes(Number(path.split('/').at(-1))) ? null : { frames: [{ timestamp: 0, participantFrames: {} }] }
     if (path === '/lol-game-data/assets/v1/items.json') return [{ id: 3340, name: 'Ward', iconPath: '/lol-game-data/ward.png' }]
     if (path === '/lol-game-data/assets/v1/summoner-spells.json') return [{ id: 4, name: 'Flash', iconPath: '/lol-game-data/flash.png' }]
+    if (path === '/lol-game-data/assets/v1/perks.json') return [{ id: detail.participants[0].stats.perk0, name: 'Rune', iconPath: '/lol-game-data/rune.png', endOfGameStatDescs: [] }]
     if (path.startsWith('/lol-match-history/v1/games/')) return { ...detail, gameId: Number(path.split('/').at(-1)) }
     if (path === '/lol-game-data/assets/v1/champion-summary.json') return [{ id: 163, name: 'Taliyah', alias: 'Taliyah' }]
     if (path === '/lol-game-queues/v1/queues') return [{ id: 420, name: 'Ranked' }]
@@ -49,6 +50,7 @@ test('stores each new match once, with names and icons', async t => {
   assert.ok(await store.readAsset('champion-86.png')) // another player
   assert.ok(await store.readAsset('item-3340.png'))
   assert.ok(await store.readAsset('spell-4.png'))
+  assert.ok(await store.readAsset(`rune-${detail.participants[0].stats.perk0}.png`))
   assert.deepEqual(timelines(world.asked), [5001, 5000])
   assert.ok(await store.readTimeline(5000))
   const before = world.asked.length

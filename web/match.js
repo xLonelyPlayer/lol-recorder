@@ -9,6 +9,10 @@ const toRate = value => value.toLocaleString(undefined, { minimumFractionDigits:
 const toKda = ({ kills, deaths, assists }) => `${kills}/${deaths}/${assists}`
 const toRatio = ({ kills, deaths, assists }) => deaths === 0 ? 'Never died' : `${toRate((kills + assists) / deaths)} KDA`
 
+/** League's texts have plain numbers. Long ones get the same separators as the rest of the page. */
+const toReadable = text => text.replace(/\d{4,}/g, digits => Number(digits).toLocaleString())
+const toRuneTexts = ({ values }) => values.map(({ label, value }) => `${label ? `${label}: ` : ''}${toReadable(value)}`)
+
 /** Round distance between grid lines, for about four lines. */
 const toStep = max => {
   const rough = Math.max(1, max / 4)
@@ -139,6 +143,33 @@ const createCard = (row, player, team, me, onSelect) => {
       createFact('Level', toCount(player.level))))
 }
 
+/** All runes of the player in the card, with what each one did. */
+const createRunes = player => element('section', { className: 'runes' },
+  element('h2', {}, 'Runes'),
+  element('ul', {}, ...player.runes.map(rune => element('li', {},
+    createPicture('rune', rune),
+    element('div', {}, element('strong', {}, rune.name), ...toRuneTexts(rune).map(text => element('span', { className: 'quiet' }, text)))))))
+
+const createPlayerName = player => element('span', {}, element('strong', {}, player.champion), element('small', {}, player.isMe ? 'You' : player.name))
+
+/** Runes of everyone. A cell shows the first value, its title shows all of them. */
+const createRuneTable = (teams, selectedId, onSelect) => element('table', { className: 'rune-table' },
+  element('caption', {}, element('strong', {}, 'Runes of all players'), element('span', { className: 'quiet' }, 'Rest the mouse on a rune to see what its value means')),
+  element('thead', {}, element('tr', {},
+    element('th', { scope: 'col' }, 'Champion'), element('th', { scope: 'col' }, 'Keystone'),
+    element('th', { scope: 'colgroup', colSpan: 3 }, 'First tree'), element('th', { scope: 'colgroup', colSpan: 2 }, 'Second tree'))),
+  ...teams.map(team => element('tbody', {}, ...team.players.map(player => {
+    const line = element('tr', { onclick: () => onSelect(player.id) },
+      element('td', {}, element('button', { type: 'button' }, createPicture('champion', { id: player.championId, name: '' }), createPlayerName(player))),
+      ...player.runes.map(rune => {
+        const cell = element('td', { title: [rune.name, ...toRuneTexts(rune)].join('\n') }, createPicture('rune', rune), element('span', {}, toReadable(rune.values[0]?.value ?? '')))
+        cell.firstChild.title = ''
+        return cell
+      }))
+    line.ariaSelected = String(player.id === selectedId)
+    return line
+  }))))
+
 const columns = ['Champion', 'KDA', 'CS', 'Gold', 'Damage', 'Vision', 'Items']
 const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`
 
@@ -151,8 +182,7 @@ const createTeam = (team, row, isMine, selectedId, onSelect) => {
     element('tbody', {}, ...team.players.map(player => {
       const line = element('tr', { onclick: () => onSelect(player.id) },
         element('td', {}, element('button', { type: 'button', id: `player-${player.id}`, ariaPressed: String(player.id === selectedId) },
-          createPicture('champion', { id: player.championId, name: '' }),
-          element('span', {}, element('strong', {}, player.champion), element('small', {}, player.isMe ? 'You' : player.name)))),
+          createPicture('champion', { id: player.championId, name: '' }), createPlayerName(player))),
         ...[toKda(player), toCount(player.cs), toCount(player.gold), toCount(player.damage), toCount(player.vision)].map(text => element('td', {}, text)),
         element('td', { className: 'items' }, ...player.items.map(item => createPicture('item', item))))
       line.ariaSelected = String(player.id === selectedId)
@@ -183,6 +213,9 @@ export const createMatch = ({ row, match }, selectedId, onSelect) => {
         createChart({ ...shared, title: 'Gold', className: 'gold-chart', valuesOf: known => known.goldAt }),
         createChart({ ...shared, title: 'CS', className: 'cs-chart', valuesOf: known => known.csAt }))
       : element('p', { className: 'quiet' }, 'No graphs yet. League sends them after the match, while the League client is open.'),
+    // Some modes have no runes.
+    ...(player.runes.length > 0 ? [createRunes(player)] : []),
     ...teams.map(team => createTeam(team, row, me !== undefined && team === teamOf(me), player.id, onSelect)),
+    ...(players.some(known => known.runes.length > 0) ? [createRuneTable(teams, player.id, onSelect)] : []),
   ]
 }
