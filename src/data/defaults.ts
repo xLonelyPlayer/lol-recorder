@@ -13,6 +13,8 @@ export type Settings = {
   readonly fight: Range
   readonly ultimate: Range
   readonly cleanupLimitBytes: number
+  /** After a game, only the marked moments of its video are left. */
+  readonly onlyEvents: boolean
   readonly minFreeBytes: number
   /** Position of the R icon in the game picture. Null until it has been measured, see docs/checks.md. */
   readonly rIcon: { readonly x: number; readonly y: number; readonly size: number } | null
@@ -29,6 +31,7 @@ export const defaults: Omit<Settings, 'recordingsDirs' | 'obsDir' | 'obsPassword
   fight: { beforeMs: 15000, afterMs: 8000 },
   ultimate: { beforeMs: 5000, afterMs: 10000 },
   cleanupLimitBytes: 300e9,
+  onlyEvents: false,
   minFreeBytes: 10e9,
   rIcon: null,
   iconReady: null,

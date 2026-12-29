@@ -6,6 +6,7 @@ Records every League of Legends game on this PC and marks your fights in the vid
 - Marks your kills, deaths and assists, epic monsters of either team, and turrets and inhibitors you helped to destroy.
 - Keeps your match history: champion, duration and total gold. Open a game to see your numbers, items, and gold and CS at each minute, and your runes with what each one did. All ten players are below, also with their runes. Click a player to put that player in the main card. "Make bigger" shows the video over the whole window, with its timeline and events. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays. Numbers and graphs need the open client for about two minutes after a game. If you close it sooner, the list says "No gold data" until the client opens again.
 - Shows matches, videos and marks at <http://127.0.0.1:4747>.
+- Keeps the whole match or, if you choose so in the settings, only its events in one short video. That needs about a third of the space.
 - Deletes the oldest videos above a maximum that you choose, 300 GB at first. Games that you keep with the button are never deleted.
 
 It reads only the two local APIs that Riot provides: the live game API and the League client API. It never touches the game's memory and shows nothing in the game.
@@ -40,10 +41,11 @@ Both scripts undo their work with `-Remove`.
 
 ## Settings
 
-"Settings" in the window changes the folder for recordings and the maximum storage. Both count at once, without a restart:
+"Settings" in the window changes the folder for recordings, the maximum storage and what to keep from each match. All count at once, without a restart:
 
 - New games go to the new folder. Earlier videos stay where they are, still show in the list, and count towards the maximum. To bring them along, stop the recorder and move their folders into the new one.
 - The oldest videos are deleted after a game, never at the moment you save. If a lower maximum costs videos, the window says how many before it saves.
+- "Only events" still records the whole match, because a clip starts before its event. After the match it copies the marked moments into one video, without a loss of quality, and deletes the whole one. A clip can start up to a second early. The whole video stays when the match has no events, when you keep it before it ends, or when cutting fails. A later change of `fight` cannot bring back what was cut away.
 
 Everything else is in `config.json`, which the first start creates. Add only what you want to change, then start the recorder again. All settings and their defaults are in [src/data/defaults.ts](src/data/defaults.ts). Example:
 

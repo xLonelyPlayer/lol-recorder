@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { calculateBookmarks, partLength } from './calc/bookmarks.ts'
+import { cutLength, withCutTimes } from './calc/clips.ts'
 import { championsByPlayer, type Names, type StoredMatch } from './calc/history.ts'
 import { describeMatch, iconKinds } from './calc/match.ts'
 import { parseRange } from './calc/range.ts'
@@ -85,8 +86,9 @@ export const createPageServer = ({ store, storage, settings, status, stop, webDi
     const bytesOf = new Map((await store.listVideos()).filter(video => video.id === record.id).map(video => [video.file, video.bytes]))
     const parts = record.parts
       .filter(({ part }) => bytesOf.has(videoName(part)))
-      .map(({ part }) => ({ part, durationMs: partLength(record, part), bytes: bytesOf.get(videoName(part)) }))
-    return { finished: record.finished, parts, bookmarks: calculateBookmarks(record, settings, championsByPlayer(record, matches, names)) }
+      .map(({ part, clips }) => ({ part, durationMs: clips ? cutLength(clips) : partLength(record, part), bytes: bytesOf.get(videoName(part)) }))
+    const bookmarks = calculateBookmarks(record, settings, championsByPlayer(record, matches, names))
+    return { finished: record.finished, parts, bookmarks: withCutTimes(bookmarks, record.parts) }
   }
 
   /** One line of the list with everything behind it: the recording, the match, or both. Null when the key is unknown. */

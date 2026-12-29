@@ -2,7 +2,7 @@ import { win32 } from 'node:path'
 import type { Settings } from '../data/defaults.ts'
 
 /** The settings that change while the recorder runs. */
-export type StorageSettings = Pick<Settings, 'recordingsDirs' | 'cleanupLimitBytes'>
+export type StorageSettings = Pick<Settings, 'recordingsDirs' | 'cleanupLimitBytes' | 'onlyEvents'>
 export type Problem = { readonly problem: string }
 
 const minLimitGb = 10
@@ -16,12 +16,12 @@ const toFolder = (typed: unknown): string | null => {
 }
 
 /** Reads what the page sent. */
-export const parseWish = (value: unknown): { readonly folder: string; readonly limitBytes: number } | Problem => {
-  const { folder: typed, limitGb } = (value ?? {}) as { readonly folder?: unknown; readonly limitGb?: unknown }
+export const parseWish = (value: unknown): { readonly folder: string; readonly limitBytes: number; readonly onlyEvents: boolean } | Problem => {
+  const { folder: typed, limitGb, onlyEvents } = (value ?? {}) as { readonly folder?: unknown; readonly limitGb?: unknown; readonly onlyEvents?: unknown }
   const folder = toFolder(typed)
   if (folder === null) return { problem: 'Type a full folder on a drive of this PC, such as D:\\LoL videos.' }
   if (typeof limitGb !== 'number' || !Number.isFinite(limitGb) || limitGb < minLimitGb) return { problem: `The maximum must be at least ${minLimitGb} GB.` }
-  return { folder, limitBytes: Math.round(limitGb * 1e9) }
+  return { folder, limitBytes: Math.round(limitGb * 1e9), onlyEvents: onlyEvents === true }
 }
 
 /** New games go to the first folder. The others still hold earlier games. */

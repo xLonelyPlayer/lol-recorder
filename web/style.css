@@ -45,8 +45,8 @@ header button:hover, dialog button:hover, .small:hover, .star:hover { border-col
 dialog { width: min(34rem, calc(100vw - 2rem)); margin: auto; padding: 1.5rem; border: 1px solid var(--line); border-radius: .5rem; color: var(--text); background: var(--raised); }
 dialog::backdrop { background: rgb(0 0 0 / .6); }
 dialog label { display: block; margin-top: 1.25rem; font-weight: 600; }
-dialog input { width: 100%; margin: .25rem 0; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .25rem; font: inherit; color: inherit; background: var(--ground); }
-dialog input[type="number"] { width: 8rem; }
+dialog :is(input, select) { width: 100%; margin: .25rem 0; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .25rem; font: inherit; color: inherit; background: var(--ground); }
+dialog input[type="number"], dialog select { width: 10rem; }
 dialog .quiet { font-size: .9375rem; }
 #usage { margin-top: 1.25rem; }
 #settings-problem { min-height: 1.5rem; margin-block: .5rem; color: var(--bad); }

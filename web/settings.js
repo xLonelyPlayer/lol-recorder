@@ -19,6 +19,7 @@ export const openSettings = async () => {
   const settings = await fetchJson('/api/settings')
   $('folder').value = settings.folder
   $('limit').value = settings.limitGb
+  $('keep').value = settings.onlyEvents ? 'events' : 'match'
   $('usage').textContent = toUsage(settings)
   $('settings').showModal()
 }
@@ -27,7 +28,7 @@ $('close-settings').onclick = () => $('settings').close()
 
 $('settings').querySelector('form').onsubmit = async event => {
   event.preventDefault()
-  const wish = { folder: $('folder').value, limitGb: $('limit').valueAsNumber }
+  const wish = { folder: $('folder').value, limitGb: $('limit').valueAsNumber, onlyEvents: $('keep').value === 'events' }
   $('settings-problem').textContent = ''
   $('save-settings').disabled = true
   try {
