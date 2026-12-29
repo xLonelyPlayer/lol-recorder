@@ -13,10 +13,10 @@ export const toCutMs = (clips: readonly Clip[], ms: number): number =>
 export const withCutTimes = (bookmarks: readonly Bookmark[], parts: readonly VideoPart[]): readonly Bookmark[] => bookmarks.map(bookmark => {
   const clips = parts.find(({ part }) => part === bookmark.part)?.clips
   if (!clips) return bookmark
-  const toCutRange = ({ startMs, endMs }: Clip): Clip => ({ startMs: toCutMs(clips, startMs), endMs: toCutMs(clips, endMs) })
   return {
     ...bookmark,
-    ...toCutRange(bookmark),
-    tags: bookmark.tags.map(tag => ({ ...tag, ...toCutRange(tag), atMs: toCutMs(clips, tag.atMs) })),
+    startMs: toCutMs(clips, bookmark.startMs),
+    endMs: toCutMs(clips, bookmark.endMs),
+    tags: bookmark.tags.map(tag => ({ ...tag, startMs: toCutMs(clips, tag.startMs), atMs: toCutMs(clips, tag.atMs) })),
   }
 })
