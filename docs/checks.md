@@ -28,6 +28,7 @@ All endpoints answer with status 200: current summoner, gameflow session, champi
 - First start: no wizard, no dialog, login after 5.7 s. Inputs are only `game-window` and `game-audio`. No microphone or desktop audio.
 - `taskkill` without `/F` closes OBS in about 0.5 s.
 - **Forced stop:** OBS was ended by force about 20 s into a recording. The file kept 20.0 s of it. The MP4 has one fragment per second, and only the last one is cut. The file plays and seeks in Chromium (about 50 ms per seek).
+- **Watching a running recording:** Chromium sends one request per fragment, and reports `PIPELINE_ERROR_READ` when the total size changes between them. So the page asks for the size it saw first. Opening takes about 4 ms per recorded second.
 - After the forced stop, OBS started again in 1.1 s with no dialog and no `.sentinel` folder. The app still removes such files before a start, in case a later OBS version writes them.
 - After `StopRecord`, the file stays locked for a moment while OBS finishes it.
 

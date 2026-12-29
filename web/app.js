@@ -85,8 +85,8 @@ const createGame = game => {
 
 const markSelected = () => document.querySelectorAll('#games a').forEach(link => { link.ariaCurrent = link.hash === location.hash ? 'page' : null })
 
-const createPart = (row, { part, durationMs }, bookmarks, showNumber) => {
-  const video = element('video', { controls: true, preload: 'metadata', src: `/video/${row.recordId}/${part}` })
+const createPart = (row, { part, durationMs, bytes }, bookmarks, showNumber) => {
+  const video = element('video', { controls: true, preload: 'metadata', src: `/video/${row.recordId}/${part}?bytes=${bytes}` })
   const jumpTo = ms => {
     video.currentTime = ms / 1000
     video.play()
@@ -124,8 +124,11 @@ const createPart = (row, { part, durationMs }, bookmarks, showNumber) => {
     bookmarks.length > 0 ? element('ol', { className: 'bookmarks' }, ...list) : element('p', {}, 'No bookmarks in this video.'))
 }
 
+/** The shown game is still being recorded, so its video ends at the moment it was opened. */
+let isShownGameRunning = false
 const showGame = async () => {
   const key = location.hash.slice(1)
+  isShownGameRunning = false
   markSelected()
   if (!key) {
     $('game').replaceChildren(element('p', { className: 'empty' }, document.querySelector('#games a')
@@ -134,8 +137,9 @@ const showGame = async () => {
     return
   }
   try {
-    const { row, parts, bookmarks } = await fetchJson(`/api/games/${key}`)
+    const { finished, row, parts, bookmarks } = await fetchJson(`/api/games/${key}`)
     if (location.hash.slice(1) !== key) return // another game was picked while this one loaded
+    isShownGameRunning = finished === false
     $('game').replaceChildren(
       element('div', { className: 'title' },
         element('h1', {}, `${row.champion} ${toKda(row.scores)}`),
@@ -167,7 +171,11 @@ const refreshStatus = async () => {
     $('status').textContent = phaseTexts[phase]
     $('status').dataset.phase = phase
     if ($('warnings').textContent !== warnings.join('')) $('warnings').replaceChildren(...warnings.map(text => element('li', {}, text)))
-    if (phase !== lastPhase) await refreshGames()
+    if (phase !== lastPhase) {
+      await refreshGames()
+      // OBS rewrites the file when the recording ends, so the opened video is no longer valid.
+      if (isShownGameRunning) await showGame()
+    }
     lastPhase = phase
   } catch {
     $('status').textContent = 'The recorder is not running. Start it from the Start menu.'

@@ -57,7 +57,8 @@ test('status, list and one game', async t => {
   assert.equal(rows[0].hasVideo, true)
   const game = await json(`/api/games/${id}`)
   assert.deepEqual(game.row, rows[0])
-  assert.deepEqual(game.parts, [{ part: 1, durationMs: 60000 }])
+  assert.deepEqual(game.parts, [{ part: 1, durationMs: 60000, bytes: 1000 }])
+  assert.equal(game.finished, false)
   assert.deepEqual(game.bookmarks, [{ part: 1, startMs: 15000, endMs: 38000, tags: [{ kind: 'kill', label: 'Killed Ahri', atMs: 30000 }] }])
 })
 
@@ -146,4 +147,14 @@ test('only the page itself can stop the app', async t => {
   assert.deepEqual(stops, [])
   assert.equal((await ask('/api/stop', { method: 'POST', headers: { Origin: origin } })).status, 200)
   assert.deepEqual(stops, ['stop'])
+})
+
+test('a video keeps the size the page asked for while the file grows', async t => {
+  const { ask, video } = await setUp(t)
+  const sizeOf = async (query: string) => (await ask(`/video/${id}/1${query}`, { headers: { Range: 'bytes=0-9' } })).headers['content-range']
+  await appendFile(video, 'more')
+  assert.equal(await sizeOf('?bytes=1000'), 'bytes 0-9/1000')
+  assert.equal((await ask(`/video/${id}/1?bytes=1000`, { headers: { Range: 'bytes=990-' } })).body.length, 10)
+  assert.equal((await ask(`/video/${id}/1?bytes=1000`)).body.length, 1000)
+  for (const query of ['', '?bytes=2000', '?bytes=undefined', '?bytes=-5']) assert.equal(await sizeOf(query), 'bytes 0-9/1004', query)
 })

@@ -45,9 +45,13 @@ const readJson = async (request: IncomingMessage): Promise<unknown> => {
   }
 }
 
+/**
+ * The file grows while a game is being recorded. The player reads it with many requests and gives up when the size
+ * changes between them, so the page asks for the size it saw first.
+ */
 const sendVideo = async (request: IncomingMessage, response: ServerResponse, path: string): Promise<void> => {
-  // The size is read each time, because the file grows while a game is being recorded.
-  const size = await stat(path).then(info => info.size, () => null)
+  const wantedBytes = Number(/\?bytes=(\d+)$/.exec(request.url ?? '')?.[1] ?? Infinity)
+  const size = await stat(path).then(info => Math.min(info.size, wantedBytes), () => null)
   if (size === null) return send(response, 404, 'No such video')
   const range = parseRange(request.headers.range, size)
   if (range === 'invalid') {
@@ -74,11 +78,11 @@ export const createPageServer = ({ store, settings, status, stop }: Deps): Serve
 
   const describeGame = async (record: GameRecord) => {
     const [rows, videos, matches, names] = await Promise.all([readRows(store), store.listVideos(), store.readMatches(), readNames(store)])
-    const files = new Set(videos.filter(video => video.id === record.id).map(video => video.file))
+    const bytesOf = new Map(videos.filter(video => video.id === record.id).map(video => [video.file, video.bytes]))
     const parts = record.parts
-      .filter(({ part }) => files.has(videoName(part)))
-      .map(({ part }) => ({ part, durationMs: partLength(record, part) }))
-    return { row: rows.find(row => row.recordId === record.id), parts, bookmarks: calculateBookmarks(record, settings, championsByPlayer(record, matches, names)) }
+      .filter(({ part }) => bytesOf.has(videoName(part)))
+      .map(({ part }) => ({ part, durationMs: partLength(record, part), bytes: bytesOf.get(videoName(part)) }))
+    return { finished: record.finished, row: rows.find(row => row.recordId === record.id), parts, bookmarks: calculateBookmarks(record, settings, championsByPlayer(record, matches, names)) }
   }
 
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
