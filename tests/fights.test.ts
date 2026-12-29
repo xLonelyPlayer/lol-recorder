@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { describeFights, findFight, isRiotTimeline, type FightPlayer } from '../src/calc/fights.ts'
-import { toSides } from '../web/fights.js'
+import { toSides, toUsedSpells } from '../web/fights.js'
 
 const player = (id: number, champion: string, isMe = false): FightPlayer => ({ id, championId: id * 10, champion, name: `Player${id}`, isMe })
 /** Team one is 1 and 2, team two is 6 and 7. I am 1. */
@@ -124,6 +124,12 @@ test('each direction of the damage has a title and a total', () => {
   const group = (total: number) => ({ championId: 1, name: 'x', isMe: false, total, spells: [] })
   const [received, dealt] = [[group(1200), group(300)], [group(450)]]
   const ahri = { victim: { name: 'Ahri', isMe: false }, received, dealt }
-  assert.deepEqual(toSides(ahri), [{ title: 'Damage to Ahri', total: 1500, groups: received }, { title: 'Damage from Ahri', total: 450, groups: dealt }])
-  assert.deepEqual(toSides({ ...ahri, victim: { name: 'Taliyah', isMe: true }, dealt: [] }), [{ title: 'Damage to you', total: 1500, groups: received }])
+  assert.deepEqual(toSides(ahri), [{ title: 'Damage to Ahri', total: 1500, groups: received, isByVictim: false }, { title: 'Damage from Ahri', total: 450, groups: dealt, isByVictim: true }])
+  assert.deepEqual(toSides({ ...ahri, victim: { name: 'Taliyah', isMe: true }, dealt: [] }), [{ title: 'Damage to you', total: 1500, groups: received, isByVictim: false }])
+})
+
+test('R, Ignite and Smite are pointed out once each, other spells are not', () => {
+  const group = (...names: string[]) => ({ spells: names.map(name => ({ name })) })
+  assert.deepEqual(toUsedSpells([group('Q', 'Ignite', 'Attacks'), group('R', 'Ignite')]).map(({ name }) => name), ['R', 'Ignite'])
+  assert.deepEqual(toUsedSpells([group('Q', 'Burn', 'Other')]), [])
 })

@@ -1,4 +1,5 @@
-import { element, toClock, toPercent } from './elements.js'
+import { readCasts } from './casts.js'
+import { createUsedSpell, element, toClock, toPercent } from './elements.js'
 import { createFight } from './fights.js'
 
 /** Above the line: I did well. Below: I died. On the line: objectives. */
@@ -21,17 +22,25 @@ const createEvent = (tag, play) => {
 }
 
 /** Finds its video on the page, so a newer list can take the place of an older one while the video plays. */
+const playFrom = ms => event => jumpTo(event.currentTarget.closest('section').querySelector('video'), ms)
+
 const createList = bookmarks => bookmarks.length === 0
   ? element('p', { className: 'quiet' }, 'No events in this video.')
-  : element('ol', { className: 'bookmarks' }, ...bookmarks.map(bookmark => {
-    const playFrom = ms => event => jumpTo(event.currentTarget.closest('section').querySelector('video'), ms)
-    return element('li', {},
-      element('button', { type: 'button', className: 'time', title: 'Play from here', onclick: playFrom(bookmark.startMs) }, toClock(bookmark.startMs)),
-      ...bookmark.tags.map(tag => createEvent(tag, playFrom(startOfTag(bookmark, tag)))))
-  }))
+  : element('ol', { className: 'bookmarks' }, ...bookmarks.map(bookmark => element('li', {},
+    element('button', { type: 'button', className: 'time', title: 'Play from here', onclick: playFrom(bookmark.startMs) }, toClock(bookmark.startMs)),
+    ...bookmark.tags.map(tag => createEvent(tag, playFrom(startOfTag(bookmark, tag)))))))
+
+/** My spells in one group of events, beside its first line. A click plays the cast. */
+const createCasts = (casts, spells) => element('div', { className: 'casts' }, ...casts.map(({ slot, atMs }) => {
+  const spell = { D: spells[0], F: spells[1] }[slot] ?? { id: null, name: slot }
+  const text = `You used ${spell.name} at ${toClock(atMs)}`
+  return element('button', { type: 'button', ariaLabel: text, onclick: playFrom(Math.max(0, atMs - 2000)) }, createUsedSpell(spell, text))
+}))
+
+const toVideoPath = (recordId, { part, bytes }) => `/video/${recordId}/${part}?bytes=${bytes}`
 
 const createPart = (recordId, { part, durationMs, bytes }, bookmarks, showNumber) => {
-  const video = element('video', { controls: true, preload: 'metadata', src: `/video/${recordId}/${part}?bytes=${bytes}` })
+  const video = element('video', { controls: true, preload: 'metadata', src: toVideoPath(recordId, { part, bytes }) })
 
   const ranges = bookmarks.map(({ startMs, endMs }) => {
     const range = element('span', { className: 'range' })
@@ -70,6 +79,21 @@ const ofPart = (bookmarks, { part }) => bookmarks.filter(bookmark => bookmark.pa
 
 /** The damage of a fight comes some time after the game. The videos stay as they are, maybe one is playing. */
 export const updateLists = ({ parts, bookmarks }) => parts.forEach(part => document.querySelector(`#part-${part.part} > :last-child`).replaceWith(createList(ofPart(bookmarks, part))))
+
+/** Adds my spells to the lists on the page. It stops when a list leaves the page, because another game or a newer list took its place. */
+export const showCasts = async ({ row, finished, parts, bookmarks, match }) => {
+  if (!finished) return // the video still grows
+  const spells = match?.teams.flatMap(team => team.players).find(player => player.isMe)?.spells ?? []
+  for (const part of parts) {
+    const list = document.querySelector(`#part-${part.part} > .bookmarks`)
+    if (!list) continue
+    list.ariaBusy = 'true'
+    await readCasts(toVideoPath(row.recordId, part), ofPart(bookmarks, part), {
+      show: (casts, index) => list.children[index].append(createCasts(casts, spells)),
+      isWanted: () => list.isConnected,
+    }).finally(() => { list.ariaBusy = null })
+  }
+}
 
 /** Everything about the recording of a game: video, timeline and events for each part. */
 export const createRecording = ({ row, parts, bookmarks }) => parts.length > 0

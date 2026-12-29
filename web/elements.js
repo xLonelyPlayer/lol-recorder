@@ -29,3 +29,8 @@ export const createPicture = (kind, thing) => {
   picture.onerror = () => picture.replaceWith(element('span', { className }))
   return picture
 }
+
+/** A spell that was used. Ultimates and unknown spells have no picture here, so their key stands in. */
+export const createUsedSpell = ({ id, name }, title) => id
+  ? Object.assign(createPicture('spell', { id, name }), { title })
+  : element('span', { className: 'picture key-cap', title }, name)

@@ -1,4 +1,4 @@
-import { createPicture, element } from './elements.js'
+import { createPicture, createUsedSpell, element } from './elements.js'
 
 // --- Calculations ---
 
@@ -9,12 +9,18 @@ const amounts = [['physical', 'Physical'], ['magic', 'Magic'], ['true', 'True']]
 /** Both directions of the damage. One without damage is left out. */
 export const toSides = ({ victim, received, dealt }) => {
   const name = victim.isMe ? 'you' : victim.name
-  return [[`Damage to ${name}`, received], [`Damage from ${name}`, dealt]]
+  return [[`Damage to ${name}`, received, false], [`Damage from ${name}`, dealt, true]]
     .filter(([, groups]) => groups.length > 0)
-    .map(([title, groups]) => ({ title, total: toTotal(groups), groups }))
+    .map(([title, groups, isByVictim]) => ({ title, total: toTotal(groups), groups, isByVictim }))
 }
 
+/** What the damage proves. Flash and other spells without damage leave no trace in Riot's data. */
+const provenSpells = [{ id: null, name: 'R' }, { id: 14, name: 'Ignite' }, { id: 11, name: 'Smite' }]
+export const toUsedSpells = groups => provenSpells.filter(({ name }) => groups.some(({ spells }) => spells.some(spell => spell.name === name)))
+
 // --- Elements ---
+
+const createUsed = groups => toUsedSpells(groups).map(spell => createUsedSpell(spell, `${spell.name} did damage in this fight`))
 
 const createAmount = (value, tone) => {
   const cell = element('td', {}, value > 0 ? toCount(value) : '')
@@ -29,17 +35,18 @@ const createSpells = spells => element('table', {},
     ...amounts.map(([kind]) => createAmount(spell[kind], kind)),
     element('td', {}, toCount(spell.total))))))
 
-/** One line for each player, turret, minion or monster. It opens to show the spells. */
-const createGroup = ({ championId, name, isMe, total, spells }) => element('details', { className: 'damage' },
-  element('summary', {}, createPicture('champion', { id: championId }), isMe ? `${name} (you) ` : `${name} `, element('span', {}, toCount(total))),
+/** One line for each player, turret, minion or monster. It opens to show the spells. `used` are pictures of the ones to point out. */
+const createGroup = ({ championId, name, isMe, total, spells }, used) => element('details', { className: 'damage' },
+  element('summary', {}, createPicture('champion', { id: championId }), isMe ? `${name} (you) ` : `${name} `, ...used, element('span', {}, toCount(total))),
   createSpells(spells))
 
 /** The line of a kill, a death or an assist. It opens to show who hurt the player that died, and whom that player hurt. */
 export const createFight = ({ kind, label, fight }) => {
   const line = element('summary', {}, label, ...(fight.isDuel ? [element('span', { className: 'quiet' }, ' 1v1')] : []))
   line.dataset.kind = kind
-  return element('details', { className: 'fight' }, line, ...toSides(fight).flatMap(({ title, total, groups }) => [
-    element('h3', {}, `${title} `, element('span', {}, toCount(total))),
-    ...groups.map(createGroup),
+  return element('details', { className: 'fight' }, line, ...toSides(fight).flatMap(({ title, total, groups, isByVictim }) => [
+    // The spells stand beside the one who used them: the victim is in the title, everyone else has a line.
+    element('h3', {}, `${title} `, ...(isByVictim ? createUsed(groups) : []), element('span', {}, toCount(total))),
+    ...groups.map(group => createGroup(group, isByVictim ? [] : createUsed([group]))),
   ]))
 }
