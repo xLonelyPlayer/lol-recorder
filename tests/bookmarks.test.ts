@@ -50,19 +50,28 @@ test('an event before the video starts is cut or dropped', () => {
   assert.deepEqual(ranges(record([kill(80)], late)), [])
 })
 
-test('an epic monster counts for either team', () =>
-  assert.deepEqual(labels(record([
-    { EventName: 'DragonKill', EventTime: 30, DragonType: 'Elder', KillerName: 'Enemy' },
-    { EventName: 'HeraldKill', EventTime: 80, KillerName: 'Enemy' }, { EventName: 'BaronKill', EventTime: 130, KillerName: 'Enemy' },
-    { EventName: 'HordeKill', EventTime: 180, KillerName: 'Enemy' }, { EventName: 'AtakhanKill', EventTime: 230, KillerName: 'Enemy' },
-  ])), ['Elder dragon', 'Herald', 'Baron', 'Void grubs', 'Atakhan']))
+const objectives = [
+  { EventName: 'DragonKill', EventTime: 30, DragonType: 'Elder', KillerName: 'Tester', Assisters: [] },
+  { EventName: 'HeraldKill', EventTime: 60, KillerName: 'Friend', Assisters: ['x', 'Tester'] },
+  { EventName: 'BaronKill', EventTime: 90, KillerName: 'Friend', Assisters: ['x'] },
+  { EventName: 'HordeKill', EventTime: 120, KillerName: 'Enemy', Assisters: [] },
+  { EventName: 'AtakhanKill', EventTime: 150, KillerName: 'Enemy' },
+  { EventName: 'TurretKilled', EventTime: 180, KillerName: 'Minion_T100L2S33N0206', Assisters: [] },
+  { EventName: 'InhibKilled', EventTime: 210, KillerName: 'Friend', Assisters: ['Tester'] },
+]
 
-test('turrets and inhibitors count only when I took part', () =>
-  assert.deepEqual(labels(record([
-    { EventName: 'TurretKilled', EventTime: 30, KillerName: 'Tester', Assisters: [] },
-    { EventName: 'InhibKilled', EventTime: 80, KillerName: 'Enemy', Assisters: ['Tester'] },
-    { EventName: 'TurretKilled', EventTime: 130, KillerName: 'Minion_T100L2S33N0206', Assisters: [] },
-  ])), ['Turret', 'Inhibitor']))
+test('an objective counts only when I destroyed it or assisted', () =>
+  assert.deepEqual(labels(record(objectives)), ['Elder dragon', 'Herald', 'Inhibitor']))
+
+test('all objectives: the ones without me have a flag', () =>
+  assert.deepEqual(calculateBookmarks(record(objectives), { ...rules, allObjectives: true }).flatMap(b => b.tags.map(t => [t.label, t.notAssisted])), [
+    ['Elder dragon', undefined], ['Herald', undefined], ['Baron', true], ['Void grubs', true], ['Atakhan', true], ['Turret', true], ['Inhibitor', undefined]]))
+
+test('a hidden objective does not make the fight beside it longer', () => {
+  const game = record([kill(60), { EventName: 'DragonKill', EventTime: 70, KillerName: 'Enemy', Assisters: [] }])
+  assert.deepEqual(ranges(game), [[1, 45000, 68000, 1]])
+  assert.deepEqual(calculateBookmarks(game, { ...rules, allObjectives: true }).map(b => [b.startMs, b.endMs, b.tags.length]), [[45000, 78000, 2]])
+})
 
 test('missing Assisters or KillerName gives no bookmark and no error', () =>
   assert.deepEqual(labels(record([{ EventName: 'TurretKilled', EventTime: 30 }, { EventName: 'ChampionKill', EventTime: 40 }, { EventName: 'InhibKilled', EventTime: 50, Assisters: 'x' }])), []))
@@ -78,9 +87,9 @@ test('the saved ranked game gives every kill, death, assist and objective', () =
     events: snapshots.reduce<readonly GameEvent[]>((events, s) => mergeEvents(events, s.events), []),
     clock: snapshots.map(s => ({ part: 1, gameTimeSeconds: s.gameTimeSeconds, videoMs: s.atMs - start })),
   })
-  const counts = Object.groupBy(calculateBookmarks(game, rules).flatMap(b => b.tags), tag => tag.kind)
-  assert.deepEqual(Object.fromEntries(Object.entries(counts).map(([kind, tags]) => [kind, tags!.length])),
-    { kill: 8, death: 3, assist: 6, dragon: 4, grubs: 3, herald: 1, baron: 1, turret: 6, inhibitor: 3 })
+  const count = (allObjectives: boolean) => Object.fromEntries(Object.entries(Object.groupBy(calculateBookmarks(game, { ...rules, allObjectives }).flatMap(b => b.tags), tag => tag.kind)).map(([kind, tags]) => [kind, tags!.length]))
+  assert.deepEqual(count(false), { kill: 8, death: 3, assist: 6, dragon: 4, turret: 6, inhibitor: 3 })
+  assert.deepEqual(count(true), { kill: 8, death: 3, assist: 6, dragon: 4, grubs: 3, herald: 1, baron: 1, turret: 13, inhibitor: 4 })
 })
 
 test('labels show champions instead of player names', () => {

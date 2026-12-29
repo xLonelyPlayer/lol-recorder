@@ -3,7 +3,7 @@
 Records every League of Legends game on this PC and marks your fights in the video. No Overwolf, no ads. Nothing leaves the PC, unless you add a Riot API key to see the damage in fights.
 
 - Starts OBS when the League client opens, records each game from start to end, and closes OBS after the client closes.
-- Marks your kills, deaths and assists, epic monsters of either team, and turrets and inhibitors you helped to destroy.
+- Marks your kills, deaths and assists, and the epic monsters, turrets and inhibitors that you destroyed or assisted on. A setting shows all objectives, with the others marked as not assisted.
 - Shows the damage behind each kill, death and assist: who hurt the player that died, with which spell, and what that player dealt back. It says which fights were one against one. This needs a [Riot API key](#damage-in-fights).
 - Shows which summoner spells and ultimates you used in each fight, and plays the cast when you click it. See [Spells in fights](#spells-in-fights).
 - Keeps your match history: champion, duration and total gold. Open a game to see your numbers, items, and gold and CS at each minute, and your runes with what each one did. All ten players are below, also with their runes. Rest the mouse on an item, a summoner spell or a rune to read what it does, as in the game. The texts are those of the current patch, and a `?` stands for a number that only the running game knows. Click a player to put that player in the main card. "Make bigger" shows the video over the whole window, with its timeline and events. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays. Numbers and graphs need the open client for about two minutes after a game. If you close it sooner, the list says "No gold data" until the client opens again.
@@ -44,11 +44,12 @@ Both scripts undo their work with `-Remove`.
 
 ## Settings
 
-"Settings" in the window changes the folder for recordings, the maximum storage and what to keep from each match. All count at once, without a restart:
+"Settings" in the window changes the folder for recordings, the maximum storage, what to keep from each match and which objectives show. All count at once, without a restart:
 
 - New games go to the new folder. Earlier videos stay where they are, still show in the list, and count towards the maximum. To bring them along, stop the recorder and move their folders into the new one.
 - The oldest videos are deleted after a game, never at the moment you save. If a lower maximum costs videos, the window says how many before it saves.
 - "Only events" still records the whole match, because a clip starts before its event. After the match it copies the marked moments into one video, without a loss of quality, and deletes the whole one. A clip can start up to a second early. The whole video stays when the match has no events, when you keep it before it ends, or when cutting fails. A later change of `fight` cannot bring back what was cut away.
+- "Objectives" shows only those that you destroyed or assisted on, as League counts it, or all of both teams. It changes only what the page shows, also for earlier games. "Only events" always keeps all objectives in the video, so you can still show them later.
 
 Everything else is in `config.json`, which the first start creates. Add only what you want to change, then start the recorder again. All settings and their defaults are in [src/data/defaults.ts](src/data/defaults.ts). Example:
 

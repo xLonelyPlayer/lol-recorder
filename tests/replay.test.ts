@@ -71,7 +71,7 @@ test('a whole ranked game becomes one record with every bookmark', async t => {
   assert.ok(record.parts[0]!.durationMs > 1750e3)
   const kinds = Object.groupBy(calculateBookmarks(record, settings).flatMap(b => b.tags), tag => tag.kind)
   assert.deepEqual(Object.fromEntries(Object.entries(kinds).map(([kind, tags]) => [kind, tags!.length])),
-    { kill: 8, death: 3, assist: 6, dragon: 4, grubs: 3, herald: 1, baron: 1, turret: 6, inhibitor: 3 })
+    { kill: 8, death: 3, assist: 6, dragon: 4, turret: 6, inhibitor: 3 })
   assert.deepEqual((await readdir(store.folder(record.id))).toSorted(), ['game.json', 'hud.jpg'])
 })
 
@@ -327,13 +327,13 @@ const playWithVideo = async (t: TestContext, video: Buffer, during: (game: World
   return { ...game, record: record!, bytes: stored!.bytes, log: await readFile(join(game.dataDir, 'log.txt'), 'utf8') }
 }
 
-test('only events: the video is cut to the marks and every mark is still in it', async t => {
+test('only events: the video is cut to the marks and every mark is still in it, also the hidden ones', async t => {
   const { record, settings, bytes, app, log } = await playWithVideo(t, matchVideo)
   const [part] = record.parts
   assert.equal(record.finished, true)
   assert.ok(part!.durationMs > 1750e3, 'the recorded length stays')
-  const bookmarks = calculateBookmarks(record, settings)
-  assert.ok(bookmarks.length > 5)
+  const bookmarks = calculateBookmarks(record, { ...settings, allObjectives: true })
+  assert.ok(bookmarks.length > calculateBookmarks(record, settings).length)
   for (const { startMs, endMs } of bookmarks) assert.ok(part!.clips!.some(clip => clip.startMs <= startMs && clip.endMs >= endMs), `${startMs} to ${endMs}`)
   assert.ok(cutLength(part!.clips!) < part!.durationMs / 2)
   assert.ok(bytes < matchVideo.length / 2)

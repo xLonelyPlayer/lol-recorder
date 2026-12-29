@@ -61,6 +61,12 @@
         <option value="events">Only events</option>
       </select>
       <p id="keep-help" class="quiet">Only events joins your fights and objectives into one short video after the match and deletes the rest of that video for good. Earlier videos do not change. A match that you keep before it ends stays whole.</p>
+      <label for="objectives">Objectives</label>
+      <select id="objectives" aria-describedby="objectives-help">
+        <option value="mine">Only assisted</option>
+        <option value="all">Show all</option>
+      </select>
+      <p id="objectives-help" class="quiet">Only assisted shows the monsters, turrets and inhibitors that you destroyed or assisted on. Show all adds the others of both teams, marked as not assisted. This counts for earlier games too.</p>
       <p id="usage" class="quiet"></p>
       <p id="settings-problem" role="alert"></p>
       <button id="save-settings">Save</button>

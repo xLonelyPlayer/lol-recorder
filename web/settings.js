@@ -20,6 +20,7 @@ export const openSettings = async () => {
   $('folder').value = settings.folder
   $('limit').value = settings.limitGb
   $('keep').value = settings.onlyEvents ? 'events' : 'match'
+  $('objectives').value = settings.allObjectives ? 'all' : 'mine'
   $('usage').textContent = toUsage(settings)
   $('settings').showModal()
 }
@@ -28,7 +29,7 @@ $('close-settings').onclick = () => $('settings').close()
 
 $('settings').querySelector('form').onsubmit = async event => {
   event.preventDefault()
-  const wish = { folder: $('folder').value, limitGb: $('limit').valueAsNumber, onlyEvents: $('keep').value === 'events' }
+  const wish = { folder: $('folder').value, limitGb: $('limit').valueAsNumber, onlyEvents: $('keep').value === 'events', allObjectives: $('objectives').value === 'all' }
   $('settings-problem').textContent = ''
   $('save-settings').disabled = true
   try {

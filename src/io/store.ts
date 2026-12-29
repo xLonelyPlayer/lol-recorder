@@ -219,8 +219,8 @@ const writeConfig = (projectDir: string, config: Partial<Settings>): Promise<voi
 
 /** Changes only these settings. What the user wrote into config.json stays. */
 export const saveSettings = async (projectDir: string, change: StorageSettings): Promise<void> => {
-  const { recordingsDirs, cleanupLimitBytes, onlyEvents } = change
-  await writeConfig(projectDir, { ...await readConfig(projectDir), recordingsDirs, cleanupLimitBytes, onlyEvents })
+  const { recordingsDirs, cleanupLimitBytes, onlyEvents, allObjectives } = change
+  await writeConfig(projectDir, { ...await readConfig(projectDir), recordingsDirs, cleanupLimitBytes, onlyEvents, allObjectives })
 }
 
 export const loadSettings = async (projectDir: string): Promise<Settings> => {

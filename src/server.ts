@@ -17,7 +17,7 @@ import type { Store } from './io/store.ts'
 import type { Status } from './recorder.ts'
 import type { Storage } from './storage.ts'
 
-type Deps = { readonly store: Store; readonly storage: Storage; readonly settings: Settings; readonly status: () => Status; readonly stop: () => void; readonly webDir?: string }
+type Deps = { readonly store: Store; readonly storage: Storage; readonly settings: Settings; readonly allObjectives: () => boolean; readonly status: () => Status; readonly stop: () => void; readonly webDir?: string }
 
 const defaultWebDir = join(import.meta.dirname, '..', 'web')
 /** Only these files are served, so a path can never lead out of the folder. */
@@ -76,7 +76,7 @@ const sendVideo = async (request: IncomingMessage, response: ServerResponse, pat
 }
 
 /** Page and data for the browser on this PC. The caller must listen on 127.0.0.1 only. */
-export const createPageServer = ({ store, storage, settings, status, stop, webDir = defaultWebDir }: Deps): Server => {
+export const createPageServer = ({ store, storage, settings, allObjectives, status, stop, webDir = defaultWebDir }: Deps): Server => {
   // Read once, like the code of the recorder. A newer page would not fit an older recorder that still runs.
   const page = new Map([...pageFiles].map(([path, [file, type]]) => [path, { content: readFileSync(join(webDir, file)), type }]))
 
@@ -88,7 +88,7 @@ export const createPageServer = ({ store, storage, settings, status, stop, webDi
     const parts = record.parts
       .filter(({ part }) => bytesOf.has(videoName(part)))
       .map(({ part, clips }) => ({ part, durationMs: clips ? cutLength(clips) : partLength(record, part), bytes: bytesOf.get(videoName(part)) }))
-    const bookmarks = calculateBookmarks(record, settings, championsByPlayer(record, matches, names), fights)
+    const bookmarks = calculateBookmarks(record, { ...settings, allObjectives: allObjectives() }, championsByPlayer(record, matches, names), fights)
     return { finished: record.finished, parts, bookmarks: withCutTimes(bookmarks, record.parts) }
   }
 

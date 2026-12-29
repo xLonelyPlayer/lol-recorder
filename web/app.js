@@ -2,7 +2,7 @@ import { $, createPicture, element, fetchJson, toClock, toDate } from './element
 import { createMatch, resultTexts } from './match.js'
 import { gamesBetween, groupGames, rangeOf, toHours, toTotals } from './periods.js'
 import { openSettings } from './settings.js'
-import { createRecording, showCasts, updateLists } from './video.js'
+import { createRecording, showCasts, updateMarks } from './video.js'
 
 // --- Calculations ---
 
@@ -80,7 +80,7 @@ const showGame = async () => {
     // The numbers can arrive while the video plays, so the video stays when it did not change.
     const isNewVideo = !isSame(before?.game.parts, game.parts)
     if (isNewVideo) $('recording').replaceChildren(...createRecording(game))
-    else if (!isSame(before.game.bookmarks, game.bookmarks)) updateLists(game)
+    else if (!isSame(before.game.bookmarks, game.bookmarks)) updateMarks(game)
     else return
     // Not awaited: it takes a while, and the page works without it.
     showCasts(game).catch(error => console.warn('Could not read the spells from the video', error))
@@ -171,6 +171,8 @@ $('stop').onclick = async () => {
 }
 
 $('open-settings').onclick = openSettings
+// A setting can change the marks of the open game. Without a change this draws nothing.
+$('settings').onclose = showGame
 $('view').oninput = () => {
   localStorage.setItem('view', JSON.stringify(readView()))
   renderGames()
