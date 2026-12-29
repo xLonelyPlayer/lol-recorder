@@ -21,7 +21,7 @@ const labels = (r: GameRecord) => calculateBookmarks(r, rules).flatMap(b => b.ta
 
 test('a kill gives 15 s before and 8 s after', () =>
   assert.deepEqual(calculateBookmarks(record([kill(60)]), rules), [
-    { part: 1, startMs: 45000, endMs: 68000, tags: [{ kind: 'kill', label: 'Killed Ahri', startMs: 45000, endMs: 68000, atMs: 60000 }] }]))
+    { part: 1, startMs: 45000, endMs: 68000, tags: [{ kind: 'kill', label: 'Killed Ahri', startMs: 45000, atMs: 60000 }] }]))
 
 test('death and assist', () => {
   assert.deepEqual(labels(record([{ EventTime: 60, KillerName: 'Zed', VictimName: 'Tester', Assisters: ['x'] }])), ['Died to Zed'])
@@ -35,8 +35,8 @@ test('overlapping and touching ranges merge, with tags in time order', () => {
   assert.deepEqual(ranges(record([kill(60), kill(84)])), [[1, 45000, 68000, 1], [1, 69000, 92000, 1]])
 })
 
-test('every event of a merged range keeps its own start and end', () =>
-  assert.deepEqual(calculateBookmarks(record([kill(10), kill(20), kill(295)]), rules).flatMap(b => b.tags.map(t => [t.startMs, t.endMs])), [[0, 18000], [5000, 28000], [280000, 300000]]))
+test('every event of a merged range keeps its own start', () =>
+  assert.deepEqual(calculateBookmarks(record([kill(10), kill(20), kill(295)]), rules).flatMap(b => b.tags.map(t => t.startMs)), [0, 5000, 280000]))
 
 test('a short range inside a longer merged one does not shorten it', () =>
   assert.deepEqual(ranges(record([kill(60), kill(61), kill(60.5)])), [[1, 45000, 69000, 3]]))

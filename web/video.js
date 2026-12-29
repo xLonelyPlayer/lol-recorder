@@ -32,10 +32,11 @@ const flag = 'not assisted'
 // --- Actions ---
 
 /**
- * Plays one moment and pauses at its end. A jump out of the moment forgets the end, so the video plays on from there.
+ * Plays from one moment to another and pauses there. An event plays until the last one of its group ends.
+ * A jump out of it forgets the end, so the video plays on from there.
  * Finds its video on the page, so newer marks can take the place of older ones while the video plays.
  */
-const playMoment = ({ startMs, endMs }) => event => {
+const playMoment = (startMs, endMs) => event => {
   const video = event.currentTarget.closest('section').querySelector('video')
   const track = video.textTracks[0] ?? video.addTextTrack('metadata')
   if (track.cues[0]) track.removeCue(track.cues[0])
@@ -64,8 +65,8 @@ export const moveVideo = event => {
 }
 
 /** An event with damage also opens. */
-const createEvent = tag => {
-  const play = playMoment(tag)
+const createEvent = (tag, { endMs }) => {
+  const play = playMoment(tag.startMs, endMs)
   if (tag.fight) return createFight(tag, play)
   const line = element('button', { type: 'button', className: 'event', onclick: play }, tag.label, ...(tag.notAssisted ? [' ', element('small', {}, flag)] : []))
   line.dataset.kind = tag.notAssisted ? 'notAssisted' : tag.kind
@@ -75,14 +76,14 @@ const createEvent = tag => {
 const createList = bookmarks => bookmarks.length === 0
   ? element('p', { className: 'quiet' }, 'No events in this video.')
   : element('ol', { className: 'bookmarks' }, ...bookmarks.map(bookmark => element('li', {},
-    element('button', { type: 'button', className: 'time', title: 'Play all of these events', onclick: playMoment(bookmark) }, toClock(bookmark.startMs)),
-    ...bookmark.tags.map(createEvent))))
+    element('button', { type: 'button', className: 'time', title: 'Play all of these events', onclick: playMoment(bookmark.startMs, bookmark.endMs) }, toClock(bookmark.startMs)),
+    ...bookmark.tags.map(tag => createEvent(tag, bookmark)))))
 
 /** My spells in one group of events, beside its first line. A click plays the cast and the rest of the group. */
 const createCasts = (casts, spells, { endMs }) => element('div', { className: 'casts' }, ...casts.map(({ slot, atMs }) => {
   const spell = { D: spells[0], F: spells[1] }[slot] ?? { id: null, name: slot }
   const text = `You used ${spell.name} at ${toClock(atMs)}`
-  return element('button', { type: 'button', ariaLabel: text, onclick: playMoment({ startMs: Math.max(0, atMs - 2000), endMs }) }, createUsedSpell(spell, text))
+  return element('button', { type: 'button', ariaLabel: text, onclick: playMoment(Math.max(0, atMs - 2000), endMs) }, createUsedSpell(spell, text))
 }))
 
 /** The playhead is handed in, because it stays when newer marks come. */
@@ -95,7 +96,7 @@ const createMarks = (bookmarks, durationMs, playhead) => {
   })
   const markers = bookmarks.flatMap(bookmark => bookmark.tags.map(tag => {
     const text = `${tag.label}${tag.notAssisted ? ` (${flag})` : ''}, ${toClock(tag.atMs)}`
-    const marker = element('button', { type: 'button', className: `marker ${laneOf(tag.kind)}`, title: text, ariaLabel: text, onclick: playMoment(tag) })
+    const marker = element('button', { type: 'button', className: `marker ${laneOf(tag.kind)}`, title: text, ariaLabel: text, onclick: playMoment(tag.startMs, bookmark.endMs) })
     marker.dataset.kind = tag.notAssisted ? 'notAssisted' : tag.kind
     marker.style.left = toPercent(tag.atMs, durationMs)
     return marker
