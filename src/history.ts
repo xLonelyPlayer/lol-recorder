@@ -4,10 +4,10 @@ import type { Client } from './io/client.ts'
 import type { Store } from './io/store.ts'
 
 export type History = {
-  /** Fetches new matches now. Tries again for a while when the client is not ready. Never throws. */
-  sync(expectedGameId: number | null): Promise<void>
+  /** Fetches new matches now, and tries for a while until the last finished recording has its result. Never throws. */
+  sync(): Promise<void>
   /** The client needs a moment after a game until the match is in its list. */
-  syncAfterGame(gameId: number | null): Promise<void>
+  syncAfterGame(): Promise<void>
 }
 
 const tries = 10
@@ -69,12 +69,14 @@ export const createHistory = ({ client, store, wait = sleep }: { readonly client
   }
 
   /** A newer run ends the older one, so a practice game that never appears does not keep asking. */
-  const run = async (expectedGameId: number | null, firstWaitMs: number): Promise<void> => {
+  const run = async (firstWaitMs: number): Promise<void> => {
     const thisRun = ++latestRun
     try {
+      const expectedGameId = (await store.readRecords()).find(record => record.finished)?.gameId ?? null
+      let hasAnswer = false
       if (firstWaitMs > 0) await wait(firstWaitMs)
       for (let attempt = 1; attempt <= tries && thisRun === latestRun; attempt++) {
-        const hasAnswer = await fetchMatches()
+        hasAnswer = await fetchMatches()
         if (hasAnswer) {
           await fetchNames()
           await fetchIcons()
@@ -82,11 +84,16 @@ export const createHistory = ({ client, store, wait = sleep }: { readonly client
         }
         if (attempt < tries) await wait(betweenTriesMs)
       }
-      if (thisRun === latestRun) await store.log(`Match history: gave up after ${tries} tries${expectedGameId === null ? '' : `, game ${expectedGameId} is not in the list`}`)
+      // Only the open client knows results. After a game it needs over a minute, and closing it earlier is normal.
+      if (thisRun === latestRun) {
+        await store.log(hasAnswer
+          ? `Match history: gave up after ${tries} tries, game ${expectedGameId} is not in the list`
+          : `Match history: the League client did not answer. New results${expectedGameId === null ? '' : `, such as game ${expectedGameId},`} come when it opens again`)
+      }
     } catch (error) {
       await store.log(`Match history failed: ${error instanceof Error ? error.message : error}`).catch(() => undefined)
     }
   }
 
-  return { sync: expectedGameId => run(expectedGameId, 0), syncAfterGame: gameId => run(gameId, afterGameMs) }
+  return { sync: () => run(0), syncAfterGame: () => run(afterGameMs) }
 }

@@ -39,18 +39,13 @@ createPageServer({ store, settings, status: recorder.status, stop: () => stoppin
   })
 process.once('SIGINT', () => stopping.abort())
 
-const syncLastGame = async (): Promise<void> => {
-  const [lastRecord] = await store.readRecords()
-  await history.syncAfterGame(lastRecord?.gameId ?? null)
-}
-
 while (!stopping.signal.aborted) {
   const { phase: before } = recorder.status()
   await recorder.tick()
   const { phase } = recorder.status()
   // Match history runs beside this loop and never delays it.
-  if (before === 'idle' && phase !== 'idle') void history.sync(null)
-  if (before === 'finishing' && phase !== 'finishing') void syncLastGame().catch(error => store.log(`Match history failed: ${error.message}`)).catch(() => undefined)
+  if (before === 'idle' && phase !== 'idle') void history.sync()
+  if (before === 'finishing' && phase !== 'finishing') void history.syncAfterGame()
   await sleep(phase === 'idle' ? 5000 : 1000, undefined, { signal: stopping.signal }).catch(() => undefined)
 }
 await recorder.stop()
