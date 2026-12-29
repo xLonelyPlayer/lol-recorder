@@ -1,5 +1,5 @@
-import { createReadStream } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { createReadStream, readFileSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -14,9 +14,9 @@ import { iconFile, readNames, readRows, readThings } from './history.ts'
 import type { Store } from './io/store.ts'
 import type { Status } from './recorder.ts'
 
-type Deps = { readonly store: Store; readonly settings: Settings; readonly status: () => Status; readonly stop: () => void }
+type Deps = { readonly store: Store; readonly settings: Settings; readonly status: () => Status; readonly stop: () => void; readonly webDir?: string }
 
-const webFolder = join(import.meta.dirname, '..', 'web')
+const defaultWebDir = join(import.meta.dirname, '..', 'web')
 /** Only these files are served, so a path can never lead out of the folder. */
 const pageFiles: ReadonlyMap<string, readonly [file: string, type: string]> = new Map<string, readonly [string, string]>([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -73,7 +73,10 @@ const sendVideo = async (request: IncomingMessage, response: ServerResponse, pat
 }
 
 /** Page and data for the browser on this PC. The caller must listen on 127.0.0.1 only. */
-export const createPageServer = ({ store, settings, status, stop }: Deps): Server => {
+export const createPageServer = ({ store, settings, status, stop, webDir = defaultWebDir }: Deps): Server => {
+  // Read once, like the code of the recorder. A newer page would not fit an older recorder that still runs.
+  const page = new Map([...pageFiles].map(([path, [file, type]]) => [path, { content: readFileSync(join(webDir, file)), type }]))
+
   const findRecord = async (id: string): Promise<GameRecord | null> =>
     isRecordId(id) ? (await store.readRecords()).find(record => record.id === id) ?? null : null
 
@@ -128,8 +131,8 @@ export const createPageServer = ({ store, settings, status, stop }: Deps): Serve
     }
     if (request.method !== 'GET') return send(response, 404, 'Not found')
 
-    const pageFile = pageFiles.get(path)
-    if (pageFile) return send(response, 200, await readFile(join(webFolder, pageFile[0])), pageFile[1])
+    const pageFile = page.get(path)
+    if (pageFile) return send(response, 200, pageFile.content, pageFile.type)
     if (path === '/api/status') return sendJson(response, status())
     if (path === '/api/games') return sendJson(response, await readRows(store))
     if (area === 'api' && second === 'games' && fourth === undefined) {

@@ -96,6 +96,8 @@ let lastPhase = null
 const refreshStatus = async () => {
   try {
     const { phase, warnings } = await fetchJson('/api/status')
+    // The recorder was started again, maybe with a newer page.
+    if ($('status').dataset.phase === 'offline') return location.reload()
     $('status').textContent = phaseTexts[phase]
     $('status').dataset.phase = phase
     if ($('warnings').textContent !== warnings.join('')) $('warnings').replaceChildren(...warnings.map(text => element('li', {}, text)))

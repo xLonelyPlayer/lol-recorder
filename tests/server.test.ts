@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendFile, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, cp, readFile, writeFile } from 'node:fs/promises'
 import { request, type IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -13,7 +13,7 @@ const { id } = emptyRecord
 type Options = { readonly method?: string; readonly headers?: Record<string, string>; readonly body?: string }
 type Answer = { readonly status: number; readonly headers: IncomingHttpHeaders; readonly body: Buffer }
 
-const setUp = async (t: TestContext) => {
+const setUp = async (t: TestContext, webDir?: string) => {
   const dataDir = await temporaryFolder(t)
   const store = createStore(dataDir)
   await store.createRecord({ ...emptyRecord, parts: [{ part: 1, durationMs: 60000 }, { part: 2, durationMs: 5000 }], clock: [{ part: 1, gameTimeSeconds: 40, videoMs: 40000 }],
@@ -21,7 +21,7 @@ const setUp = async (t: TestContext) => {
   const video = join(store.folder(id), 'video-1.mp4')
   await writeFile(video, Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 256)))
   const stops: string[] = []
-  const server = createPageServer({ stop: () => { stops.push('stop') }, store, settings: { ...defaults, dataDir, obsDir: '', obsPassword: 'secret' }, status: () => ({ phase: 'idle', warnings: ['a warning'] }) })
+  const server = createPageServer({ webDir, stop: () => { stops.push('stop') }, store, settings: { ...defaults, dataDir, obsDir: '', obsPassword: 'secret' }, status: () => ({ phase: 'idle', warnings: ['a warning'] }) })
   await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready))
   t.after(() => { server.closeAllConnections(); server.close() })
   const { port } = server.address() as AddressInfo
@@ -174,4 +174,23 @@ test('a match without a recording opens with all players, timeline and pictures'
   assert.equal((await ask('/assets/item/3340.png')).body.toString(), 'ward')
   assert.equal((await ask('/assets/spell/4.png')).body.toString(), 'flash')
   for (const bad of ['/assets/item/1.png', '/assets/items/3340.png', '/assets/item/..%2fitems.json', '/api/games/5001']) assert.equal((await ask(bad)).status, 404, bad)
+})
+
+test('the page always fits the running recorder, also when its files change on disk', async t => {
+  const webDir = join(await temporaryFolder(t), 'web')
+  await cp(new URL('../web', import.meta.url), webDir, { recursive: true })
+  const { ask } = await setUp(t, webDir)
+  const before = (await ask('/app.js')).body.toString()
+  await writeFile(join(webDir, 'app.js'), 'import "./new-file.js"')
+  assert.equal((await ask('/app.js')).body.toString(), before)
+})
+
+test('every file that the page loads is served', async t => {
+  const { ask } = await setUp(t)
+  const scripts = ['app.js', 'elements.js', 'match.js', 'video.js']
+  for (const script of scripts) {
+    const { status, body } = await ask(`/${script}`)
+    assert.equal(status, 200, script)
+    for (const [, imported] of body.toString().matchAll(/from '\.\/([\w-]+\.js)'/g)) assert.ok(scripts.includes(imported!), `${script} loads ${imported}`)
+  }
 })
