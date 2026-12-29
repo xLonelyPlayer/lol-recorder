@@ -57,6 +57,14 @@ test('stores each new match once, with names and icons', async t => {
   assert.deepEqual(world.asked.slice(before).filter(path => path.includes('game-data') || path.includes('queues') || path.includes('timelines')), [])
 })
 
+test('gives the client time for everything that it fetches from a server first', async t => {
+  const { world, history } = await setUp(t)
+  await history.sync()
+  const limits = [...world.limits].filter(([path]) => path.startsWith('/lol-match-history/'))
+  assert.equal(limits.length, 3) // list, match, timeline
+  for (const [path, answerMs] of limits) assert.ok(answerMs! >= 10000, path)
+})
+
 test('a missing timeline does not stop the others and is asked again next time', async t => {
   const { store, world, history } = await setUp(t)
   world.ids = [5000, 5001, 5002]
@@ -65,7 +73,6 @@ test('a missing timeline does not stop the others and is asked again next time',
   assert.deepEqual(timelines(world.asked), [5002, 5001, 5000])
   assert.equal(await store.readTimeline(5001), null)
   assert.ok(await store.readTimeline(5000))
-  assert.ok(world.limits.get('/lol-match-history/v1/game-timelines/5000')! >= 10000) // the client fetches it from a server first
   world.noTimeline = []
   await history.sync()
   assert.deepEqual(timelines(world.asked).slice(3), [5001])

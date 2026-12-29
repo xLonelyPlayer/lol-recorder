@@ -14,8 +14,8 @@ export type History = {
 const tries = 10
 const betweenTriesMs = 60000
 const afterGameMs = 30000
-/** The client fetches a timeline from a server first. That took more than 9 seconds once. */
-const timelineAnswerMs = 20000
+/** The client fetches matches from a server first. That took more than 9 seconds once. */
+const serverAnswerMs = 20000
 const championFile = 'champion-summary.json'
 const queueFile = 'queues.json'
 const itemFile = 'items.json'
@@ -69,7 +69,7 @@ export const createHistory = ({ client, store, wait = sleep }: { readonly client
     const missing = [...gameIdsOf(await store.readMatches())].filter(id => !known.has(id)).toSorted((a, b) => b - a)
     for (const id of missing) {
       if (!isCurrent()) return
-      const timeline = await client.get(`/lol-match-history/v1/game-timelines/${id}`, timelineAnswerMs)
+      const timeline = await client.get(`/lol-match-history/v1/game-timelines/${id}`, serverAnswerMs)
       if (hasFrames(timeline)) await store.saveTimeline(id, timeline)
     }
   }
@@ -83,10 +83,10 @@ export const createHistory = ({ client, store, wait = sleep }: { readonly client
   /** False when the client did not answer. It offers only the 20 newest matches. */
   const fetchMatches = async (): Promise<boolean> => {
     const { puuid } = (await client.get('/lol-summoner/v1/current-summoner') ?? {}) as { readonly puuid?: string }
-    const page = await client.get('/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=19')
+    const page = await client.get('/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=19', serverAnswerMs)
     if (!puuid || !page) return false
     for (const gameId of newMatchIds(page, gameIdsOf(await store.readMatches()))) {
-      const stored = { puuid, match: await client.get(`/lol-match-history/v1/games/${gameId}`) }
+      const stored = { puuid, match: await client.get(`/lol-match-history/v1/games/${gameId}`, serverAnswerMs) }
       if (isReadable(stored)) await store.saveMatch(gameId, stored)
       else await store.log(`Match ${gameId} could not be read`)
     }
