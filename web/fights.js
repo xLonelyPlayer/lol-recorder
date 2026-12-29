@@ -6,8 +6,13 @@ const toCount = value => value.toLocaleString()
 const toTotal = groups => groups.reduce((sum, { total }) => sum + total, 0)
 const amounts = [['physical', 'Physical'], ['magic', 'Magic'], ['true', 'True']]
 
-export const toSummary = ({ victim, isDuel, received, dealt }) =>
-  `${isDuel ? '1v1: ' : ''}${victim.isMe ? 'You' : victim.name} took ${toCount(toTotal(received))}, dealt ${toCount(toTotal(dealt))}`
+/** Both directions of the damage. One without damage is left out. */
+export const toSides = ({ victim, received, dealt }) => {
+  const name = victim.isMe ? 'you' : victim.name
+  return [[`Damage to ${name}`, received], [`Damage from ${name}`, dealt]]
+    .filter(([, groups]) => groups.length > 0)
+    .map(([title, groups]) => ({ title, total: toTotal(groups), groups }))
+}
 
 // --- Elements ---
 
@@ -29,12 +34,12 @@ const createGroup = ({ championId, name, isMe, total, spells }) => element('deta
   element('summary', {}, createPicture('champion', { id: championId }), isMe ? `${name} (you) ` : `${name} `, element('span', {}, toCount(total))),
   createSpells(spells))
 
-/** Closed at first: who hurt the player that died, and whom that player hurt. */
-export const createFight = fight => {
-  const name = fight.victim.isMe ? 'you' : fight.victim.name
-  return element('details', { className: 'fight' },
-    element('summary', {}, toSummary(fight)),
-    ...[[`Damage to ${name}`, fight.received], [`Damage from ${name}`, fight.dealt]]
-      .filter(([, groups]) => groups.length > 0)
-      .flatMap(([title, groups]) => [element('h3', {}, title), ...groups.map(createGroup)]))
+/** The line of a kill, a death or an assist. It opens to show who hurt the player that died, and whom that player hurt. */
+export const createFight = ({ kind, label, fight }) => {
+  const line = element('summary', {}, label, ...(fight.isDuel ? [element('span', { className: 'quiet' }, ' 1v1')] : []))
+  line.dataset.kind = kind
+  return element('details', { className: 'fight' }, line, ...toSides(fight).flatMap(({ title, total, groups }) => [
+    element('h3', {}, `${title} `, element('span', {}, toCount(total))),
+    ...groups.map(createGroup),
+  ]))
 }
