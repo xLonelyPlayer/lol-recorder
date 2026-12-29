@@ -31,14 +31,16 @@ const createStarButton = row => {
   return button
 }
 
-const createGame = game => element('li', {},
-  element('a', { id: `open-${game.key}`, className: 'game', href: `#${game.key}`, title: toDetails(game) },
+const createGame = game => {
+  const link = element('a', { id: `open-${game.key}`, className: 'game', href: `#${game.key}`, title: toDetails(game) },
     // The name stands next to the picture, so the picture itself needs no text.
     createPicture('champion', { id: game.championId }),
     element('span', { className: 'champion-name' }, game.champion),
     element('span', { className: 'duration' }, toClock(game.durationSeconds * 1000)),
-    element('span', { className: 'gold' }, toGold(game.gold))),
-  ...(game.hasVideo ? [createStarButton(game)] : []))
+    element('span', { className: 'gold' }, toGold(game.gold)))
+  link.dataset.result = game.result
+  return element('li', {}, link, ...(game.hasVideo ? [createStarButton(game)] : []))
+}
 
 const markSelected = () => document.querySelectorAll('#games a').forEach(link => { link.ariaCurrent = link.hash === location.hash ? 'page' : null })
 
