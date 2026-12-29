@@ -12,18 +12,23 @@ const jumpTo = (video, ms) => {
   video.play()
 }
 
+/** Only an event with damage opens. Any other one plays the video, like the time of its group. */
+const createEvent = (tag, play) => {
+  if (tag.fight) return createFight(tag)
+  const line = element('button', { type: 'button', className: 'event', onclick: play }, tag.label)
+  line.dataset.kind = tag.kind
+  return line
+}
+
 /** Finds its video on the page, so a newer list can take the place of an older one while the video plays. */
 const createList = bookmarks => bookmarks.length === 0
   ? element('p', { className: 'quiet' }, 'No events in this video.')
-  : element('ol', { className: 'bookmarks' }, ...bookmarks.map(bookmark => element('li', {},
-    element('button', { type: 'button', onclick: event => jumpTo(event.currentTarget.closest('section').querySelector('video'), bookmark.startMs) },
-      element('span', { className: 'time' }, toClock(bookmark.startMs)),
-      element('span', { className: 'tags' }, ...bookmark.tags.map(tag => {
-        const label = element('span', { className: 'tag' }, tag.label)
-        label.dataset.kind = tag.kind
-        return label
-      }))),
-    ...bookmark.tags.filter(tag => tag.fight).map(tag => createFight(tag.fight)))))
+  : element('ol', { className: 'bookmarks' }, ...bookmarks.map(bookmark => {
+    const playFrom = ms => event => jumpTo(event.currentTarget.closest('section').querySelector('video'), ms)
+    return element('li', {},
+      element('button', { type: 'button', className: 'time', title: 'Play from here', onclick: playFrom(bookmark.startMs) }, toClock(bookmark.startMs)),
+      ...bookmark.tags.map(tag => createEvent(tag, playFrom(startOfTag(bookmark, tag)))))
+  }))
 
 const createPart = (recordId, { part, durationMs, bytes }, bookmarks, showNumber) => {
   const video = element('video', { controls: true, preload: 'metadata', src: `/video/${recordId}/${part}?bytes=${bytes}` })

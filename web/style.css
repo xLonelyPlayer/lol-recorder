@@ -177,6 +177,9 @@ tr[aria-selected="true"] { background: var(--raised); box-shadow: inset 4px 0 va
 td button { display: flex; gap: .6rem; align-items: center; width: 100%; padding: 0 0 0 .25rem; }
 td button > span:last-child { overflow: hidden; }
 td button .picture { width: 2.25rem; height: 2.25rem; }
+/* One above the other beside the champion, as in the game. */
+.spells { display: grid; flex: none; gap: .125rem; margin-left: -.25rem; }
+td .spells .picture { width: 1.0625rem; height: 1.0625rem; }
 td strong, td small { display: block; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
 td strong { font-weight: 600; }
 td small { font-size: .8125rem; color: var(--quiet); }
@@ -215,23 +218,26 @@ video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 [data-kind="assist"] { color: var(--help); }
 [data-kind="death"] { color: var(--bad); }
 
-.bookmarks button { display: grid; grid-template-columns: 3.25rem 1fr; width: 100%; padding: .3rem .5rem; border-radius: .25rem; font-size: .9375rem; }
-.bookmarks button:hover { background: var(--raised); }
-.time { color: var(--quiet); font-variant-numeric: tabular-nums; }
-.tags { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+/* The time stands beside the first event of its group. An open event uses the whole width. */
+.bookmarks li { position: relative; padding-block: .3rem; }
+.bookmarks li + li { border-top: 1px solid var(--raised); }
+.time { position: absolute; left: 0; width: 3.5rem; padding: .1rem .5rem; border-radius: .25rem; font-size: .9375rem; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.time:hover { color: var(--text); background: var(--raised); }
+.event, .fight > summary { width: 100%; padding: .1rem .5rem .1rem 3.75rem; border-radius: .25rem; font-size: .9375rem; }
+/* As far in as the text behind the triangle of an event that opens. */
+.event { display: block; padding-left: calc(3.75rem + 1.06em); }
+.event:hover, .fight > summary:hover { background: var(--raised); }
 
 /* Damage behind a kill, below its line */
-.fight { padding: 0 .5rem .3rem 3.75rem; font-size: .875rem; }
+.fight { font-size: .875rem; }
 .fight summary { cursor: pointer; font-variant-numeric: tabular-nums; }
-.fight > summary { color: var(--quiet); }
-.fight > summary:hover { color: var(--text); }
-.fight[open] { padding-left: .5rem; }
-.fight[open] > summary { padding-left: 3.25rem; }
-.fight h3 { margin: .5rem 0 .35rem; font-size: inherit; font-weight: 600; }
+.fight > :not(summary) { margin-inline: .5rem; }
+.fight > :last-child { margin-bottom: .5rem; }
+.fight h3 { margin-block: .5rem .35rem; font-size: inherit; font-weight: 600; }
 .damage { border-top: 1px solid var(--line); }
 .damage summary { padding-block: .2rem; font-weight: 600; }
 .damage summary:hover { background: var(--raised); }
-.damage summary span:last-child { float: right; }
+.fight :is(h3, .damage summary) > span:last-child { float: right; }
 .damage .picture { width: 1.25rem; height: 1.25rem; margin-right: .4rem; }
 .damage table { margin-bottom: .5rem; }
 .damage :is(th, td) { padding: .1rem 0 .1rem .5rem; }

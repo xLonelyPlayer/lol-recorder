@@ -179,7 +179,9 @@ const createTeam = (team, row, isMine, selectedId, onSelect) => {
     element('tbody', {}, ...team.players.map(player => {
       const line = element('tr', { onclick: () => onSelect(player.id) },
         element('td', {}, element('button', { type: 'button', id: `player-${player.id}`, ariaPressed: String(player.id === selectedId) },
-          createPicture('champion', { id: player.championId, name: '' }), createPlayerName(player))),
+          createPicture('champion', { id: player.championId, name: '' }),
+          element('span', { className: 'spells' }, ...player.spells.map(spell => createIcon('spell', spell))),
+          createPlayerName(player))),
         ...[toKda(player), toCount(player.cs), toCount(player.gold), toCount(player.damage), toCount(player.vision)].map(text => element('td', {}, text)),
         element('td', { className: 'items' }, ...player.items.map(item => createIcon('item', item))))
       line.ariaSelected = String(player.id === selectedId)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { describeFights, findFight, isRiotTimeline, type FightPlayer } from '../src/calc/fights.ts'
-import { toSummary } from '../web/fights.js'
+import { toSides } from '../web/fights.js'
 
 const player = (id: number, champion: string, isMe = false): FightPlayer => ({ id, championId: id * 10, champion, name: `Player${id}`, isMe })
 /** Team one is 1 and 2, team two is 6 and 7. I am 1. */
@@ -120,10 +120,10 @@ test('finds the fight of a kill by time and victim', () => {
   assert.equal(findFight({ ...event(60, 'Player6'), EventName: 'DragonKill' }, fights), null)
 })
 
-test('the summary says who died and whether it was a duel', () => {
+test('each direction of the damage has a title and a total', () => {
   const group = (total: number) => ({ championId: 1, name: 'x', isMe: false, total, spells: [] })
-  const fight = { victim: { name: 'Ahri', isMe: false }, isDuel: true, received: [group(1200), group(300)], dealt: [group(450)] }
-  const plain = (text: string) => text.replace(/(?<=\d)\D(?=\d{3}\b)/g, ',') // separators depend on the language
-  assert.equal(plain(toSummary(fight)), '1v1: Ahri took 1,500, dealt 450')
-  assert.equal(plain(toSummary({ ...fight, isDuel: false, victim: { name: 'Taliyah', isMe: true }, dealt: [] })), 'You took 1,500, dealt 0')
+  const [received, dealt] = [[group(1200), group(300)], [group(450)]]
+  const ahri = { victim: { name: 'Ahri', isMe: false }, received, dealt }
+  assert.deepEqual(toSides(ahri), [{ title: 'Damage to Ahri', total: 1500, groups: received }, { title: 'Damage from Ahri', total: 450, groups: dealt }])
+  assert.deepEqual(toSides({ ...ahri, victim: { name: 'Taliyah', isMe: true }, dealt: [] }), [{ title: 'Damage to you', total: 1500, groups: received }])
 })
