@@ -64,7 +64,7 @@ test('status, list and one game', async t => {
   assert.deepEqual(game.parts, [{ part: 1, durationMs: 60000, bytes: 1000 }])
   assert.equal(game.finished, false)
   assert.equal(game.match, null)
-  assert.deepEqual(game.bookmarks, [{ part: 1, startMs: 15000, endMs: 38000, tags: [{ kind: 'kill', label: 'Killed Ahri', atMs: 30000 }] }])
+  assert.deepEqual(game.bookmarks, [{ part: 1, startMs: 15000, endMs: 38000, tags: [{ kind: 'kill', label: 'Killed Ahri', startMs: 15000, endMs: 38000, atMs: 30000 }] }])
 })
 
 test('a video that was cut to its events has its new length and its marks in the new places', async t => {
@@ -72,7 +72,7 @@ test('a video that was cut to its events has its new length and its marks in the
   await store.updateRecord(id, record => ({ ...record, parts: [{ part: 1, durationMs: 60000, clips: [{ startMs: 14500, endMs: 38500 }] }] }))
   const game = await json(`/api/games/${id}`)
   assert.deepEqual(game.parts, [{ part: 1, durationMs: 24000, bytes: 1000 }])
-  assert.deepEqual(game.bookmarks, [{ part: 1, startMs: 500, endMs: 23500, tags: [{ kind: 'kill', label: 'Killed Ahri', atMs: 15500 }] }])
+  assert.deepEqual(game.bookmarks, [{ part: 1, startMs: 500, endMs: 23500, tags: [{ kind: 'kill', label: 'Killed Ahri', startMs: 500, endMs: 23500, atMs: 15500 }] }])
 })
 
 test('video: whole, range, impossible range, and a file that grows', async t => {
