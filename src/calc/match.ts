@@ -1,8 +1,9 @@
 import { fields, list, number, type Fields } from './fields.ts'
 import type { Names, StoredMatch } from './history.ts'
+import { parseMarkup, type Line } from './markup.ts'
 
-/** An item or a summoner spell, with the place of its picture in the League client. */
-type Thing = { readonly name: string; readonly iconPath: string }
+/** An item, a summoner spell or a rune, with the place of its picture in the League client and its text as League wrote it. */
+type Thing = { readonly name: string; readonly iconPath: string; readonly markup: string; readonly price: number; readonly cooldownSeconds: number }
 /** Texts say what the values of a rune mean, such as "Total damage: @eogvar1@". */
 type RuneThing = Thing & { readonly texts: readonly string[] }
 export type Things = { readonly items: ReadonlyMap<number, Thing>; readonly spells: ReadonlyMap<number, Thing>; readonly runes: ReadonlyMap<number, RuneThing> }
@@ -11,8 +12,9 @@ export const iconKinds = ['champion', 'item', 'spell', 'rune'] as const
 export type IconKind = typeof iconKinds[number]
 export type Icon = { readonly kind: IconKind; readonly id: number; readonly path: string }
 
-type Named = { readonly id: number; readonly name: string }
-export type Rune = Named & { readonly values: readonly { readonly label: string; readonly value: string }[] }
+/** What the box beside a picture shows. Price and cooldown are 0 for things that have none. */
+type Described = { readonly id: number; readonly name: string; readonly price: number; readonly cooldownSeconds: number; readonly lines: readonly Line[] }
+export type Rune = Described & { readonly values: readonly { readonly label: string; readonly value: string }[] }
 
 export type Player = {
   readonly id: number
@@ -21,9 +23,9 @@ export type Player = {
   readonly champion: string
   readonly name: string
   readonly level: number
-  readonly spells: readonly Named[]
+  readonly spells: readonly Described[]
   /** Seven slots, the last one is the trinket. */
-  readonly items: readonly (Named | null)[]
+  readonly items: readonly (Described | null)[]
   /** The keystone, three more of its tree, two of the second tree. Empty in modes without runes. */
   readonly runes: readonly Rune[]
   readonly kills: number
@@ -67,7 +69,12 @@ const itemSlots = ['item0', 'item1', 'item2', 'item3', 'item4', 'item5', 'item6'
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0)
 
 const toThings = (value: unknown): ReadonlyMap<number, Thing> =>
-  new Map(list(value).map(({ id, name, iconPath }) => [number(id), { name: String(name), iconPath: String(iconPath) }]))
+  new Map(list(value).map(({ id, name, iconPath, description, longDesc, priceTotal, cooldown }) =>
+    [number(id), { name: String(name), iconPath: String(iconPath), markup: String(longDesc ?? description ?? ''), price: number(priceTotal), cooldownSeconds: number(cooldown) }]))
+
+/** League removes things, so an old match can have some that are no longer known. */
+const describe = (kind: string, id: number, thing: Thing | undefined): Described =>
+  ({ id, name: thing?.name ?? `${kind} ${id}`, price: thing?.price ?? 0, cooldownSeconds: thing?.cooldownSeconds ?? 0, lines: parseMarkup(thing?.markup ?? '') })
 
 const variablesOf = (text: string): readonly string[] => text.match(/@eogvar\d@/g) ?? []
 
@@ -147,13 +154,13 @@ export const describeMatch = ({ puuid, match }: StoredMatch, timeline: unknown, 
       champion: names.champions.find(champion => champion.id === championId)?.name ?? `Champion ${championId}`,
       name: String(accounts.get(id)?.['gameName'] ?? ''),
       level: stat('champLevel'),
-      spells: spellIdsOf(participant).map(spell => ({ id: spell, name: things.spells.get(spell)?.name ?? `Spell ${spell}` })),
-      items: itemIdsOf(participant).map(item => item === 0 ? null : { id: item, name: things.items.get(item)?.name ?? `Item ${item}` }),
+      spells: spellIdsOf(participant).map(spell => describe('Spell', spell, things.spells.get(spell))),
+      items: itemIdsOf(participant).map(item => item === 0 ? null : describe('Item', item, things.items.get(item))),
       runes: runeIdsOf(participant).flatMap((rune, slot) => {
         if (rune === 0) return []
         const values = [1, 2, 3].map(place => stat(`perk${slot}Var${place}`))
         const texts = (things.runes.get(rune)?.texts ?? []).filter(text => isCounted(text, values))
-        return [{ id: rune, name: things.runes.get(rune)?.name ?? `Rune ${rune}`, values: texts.map(text => fillText(text, values)) }]
+        return [{ ...describe('Rune', rune, things.runes.get(rune)), values: texts.map(text => fillText(text, values)) }]
       }),
       kills: stat('kills'),
       deaths: stat('deaths'),

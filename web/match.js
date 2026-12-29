@@ -1,4 +1,5 @@
 import { createPicture, element, toClock, toDate, toPercent } from './elements.js'
+import { createIcon, tooltip, withTooltip } from './tooltip.js'
 
 // --- Calculations ---
 
@@ -131,9 +132,9 @@ const createCard = (row, player, team, me, onSelect) => {
       element('strong', {}, toKda(player)),
       element('span', {}, `${toRatio(player)}, in ${Math.round(player.killShare * 100)}% of team kills`)),
     element('div', { className: 'gear' },
-      ...player.spells.map(spell => createPicture('spell', spell)),
+      ...player.spells.map(spell => createIcon('spell', spell, { isFocusable: true })),
       element('span', { className: 'gap' }),
-      ...player.items.map(item => createPicture('item', item))),
+      ...player.items.map(item => createIcon('item', item, { isFocusable: true }))),
     element('dl', { className: 'facts' },
       createFact('CS', toCount(player.cs), `${toRate(player.csPerMinute)} per minute`),
       createFact('Gold', toCount(player.gold), `${toCount(player.goldPerMinute)} per minute`),
@@ -147,12 +148,12 @@ const createCard = (row, player, team, me, onSelect) => {
 const createRunes = player => element('section', { className: 'runes' },
   element('h2', {}, 'Runes'),
   element('ul', {}, ...player.runes.map(rune => element('li', {},
-    createPicture('rune', rune),
+    createIcon('rune', rune, { results: toRuneTexts(rune), isFocusable: true }),
     element('div', {}, element('strong', {}, rune.name), ...toRuneTexts(rune).map(text => element('span', { className: 'quiet' }, text)))))))
 
 const createPlayerName = player => element('span', {}, element('strong', {}, player.champion), element('small', {}, player.isMe ? 'You' : player.name))
 
-/** Runes of everyone. A cell shows the first value, its title shows all of them. */
+/** Runes of everyone. A cell shows the first value, its box shows all of them. */
 const createRuneTable = (teams, selectedId, onSelect) => element('table', { className: 'rune-table' },
   element('caption', {}, element('strong', {}, 'Runes of all players'), element('span', { className: 'quiet' }, 'Rest the mouse on a rune to see what its value means')),
   element('thead', {}, element('tr', {},
@@ -161,11 +162,7 @@ const createRuneTable = (teams, selectedId, onSelect) => element('table', { clas
   ...teams.map(team => element('tbody', {}, ...team.players.map(player => {
     const line = element('tr', { onclick: () => onSelect(player.id) },
       element('td', {}, element('button', { type: 'button' }, createPicture('champion', { id: player.championId, name: '' }), createPlayerName(player))),
-      ...player.runes.map(rune => {
-        const cell = element('td', { title: [rune.name, ...toRuneTexts(rune)].join('\n') }, createPicture('rune', rune), element('span', {}, toReadable(rune.values[0]?.value ?? '')))
-        cell.firstChild.title = ''
-        return cell
-      }))
+      ...player.runes.map(rune => withTooltip(element('td', {}, createPicture('rune', rune), element('span', {}, toReadable(rune.values[0]?.value ?? ''))), 'rune', rune, toRuneTexts(rune))))
     line.ariaSelected = String(player.id === selectedId)
     return line
   }))))
@@ -184,7 +181,7 @@ const createTeam = (team, row, isMine, selectedId, onSelect) => {
         element('td', {}, element('button', { type: 'button', id: `player-${player.id}`, ariaPressed: String(player.id === selectedId) },
           createPicture('champion', { id: player.championId, name: '' }), createPlayerName(player))),
         ...[toKda(player), toCount(player.cs), toCount(player.gold), toCount(player.damage), toCount(player.vision)].map(text => element('td', {}, text)),
-        element('td', { className: 'items' }, ...player.items.map(item => createPicture('item', item))))
+        element('td', { className: 'items' }, ...player.items.map(item => createIcon('item', item))))
       line.ariaSelected = String(player.id === selectedId)
       return line
     })))
@@ -217,5 +214,6 @@ export const createMatch = ({ row, match }, selectedId, onSelect) => {
     ...(player.runes.length > 0 ? [createRunes(player)] : []),
     ...teams.map(team => createTeam(team, row, me !== undefined && team === teamOf(me), player.id, onSelect)),
     ...(players.some(known => known.runes.length > 0) ? [createRuneTable(teams, player.id, onSelect)] : []),
+    tooltip,
   ]
 }
