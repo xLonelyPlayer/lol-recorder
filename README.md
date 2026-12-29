@@ -5,6 +5,7 @@ Records every League of Legends game on this PC and marks your fights in the vid
 - Starts OBS when the League client opens, records each game from start to end, and closes OBS after the client closes.
 - Marks your kills, deaths and assists, epic monsters of either team, and turrets and inhibitors you helped to destroy.
 - Shows the damage behind each kill, death and assist: who hurt the player that died, with which spell, and what that player dealt back. It says which fights were one against one. This needs a [Riot API key](#damage-in-fights).
+- Shows which summoner spells and ultimates you used in each fight, and plays the cast when you click it. See [Spells in fights](#spells-in-fights).
 - Keeps your match history: champion, duration and total gold. Open a game to see your numbers, items, and gold and CS at each minute, and your runes with what each one did. All ten players are below, also with their runes. Rest the mouse on an item, a summoner spell or a rune to read what it does, as in the game. The texts are those of the current patch, and a `?` stands for a number that only the running game knows. Click a player to put that player in the main card. "Make bigger" shows the video over the whole window, with its timeline and events. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays. Numbers and graphs need the open client for about two minutes after a game. If you close it sooner, the list says "No gold data" until the client opens again.
 - Lists the games of a period that you choose, grouped by day, week or month, each with its wins and losses.
 - Shows matches, videos and marks at <http://127.0.0.1:4747>.
@@ -74,6 +75,15 @@ After each match the recorder asks Riot for that match, and for earlier ones tha
 - "Other" is damage that Riot sends without the name of a spell, for example from items.
 - Riot does not share every mode. ARAM: Mayhem is refused.
 - Works for accounts on servers in the Americas.
+
+### Spells in fights
+
+Neither League nor Riot says when a spell was cast, so there are two sources:
+
+- **Your own spells** come from the video. The page looks at your R, D and F icons once per second in each fight and finds the moment a cooldown starts. The first time you open a game this takes about 40 seconds. The result is kept in the browser.
+- **Spells of other players** come from the damage. R, Ignite and Smite stand beside a champion when they did damage in that fight. Flash, Heal, Exhaust and an ultimate without damage cannot be known, so a missing picture does not mean that the spell was not used.
+
+An own ultimate with a cooldown below about 25 seconds is missing, because champions such as Taliyah have short lockouts that look the same. The places of the icons are those of a picture of 1920x1080 with the current HUD size. After a change of the HUD size in League, measure `strip` and `icons` in `web/casts.js` again.
 
 ### Recording without OBS (being tested)
 

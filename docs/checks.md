@@ -85,3 +85,13 @@ Still open: OBS closing 30 s after the League client, and the start with Windows
 - Slots 0 to 3 are Q, W, E and R, 64 and above are attacks. Slot 0 without a name is not always Q. It holds 5% of the damage and counts as "Other".
 - Riot also sends `victimTeamfightDamageReceived` and `...Dealt`, which reach further back. They are equal in about 85% of the kills, and the page does not use them.
 - The kill times of the live game API and of Riot differ by 13 to 70 ms in all 834 kills of 15 recordings. All 282 marks for a kill, a death or an assist found their fight.
+
+**Own spells in the video (December 29)**
+
+- Riot's timelines have no event for a cast: 19 kinds of events in 35 matches, none about spells. The damage of 2,022 kills names only Ignite and Smite among the summoner spells.
+- The inside of the icons at 1920x1080: R at 943, 995 (30x18), D at 992, 994 and F at 1026, 994 (24x18). The same in five games with Senna, Jinx, Yunara and Taliyah.
+- Right after a cast, 57% to 72% of an icon has the dark blue of the cooldown, about 15, 72, 113. Ready icons have at most 12%, also the blue one of Ghost.
+- 60 casts in four games kept at least 88% of that blue for the next 4 seconds. Lockouts of Taliyah's R kept at most 79%.
+- An icon flashes red when the spell is pressed while it cannot be cast: 10% to 13% of it is red. Other icons stay below 8%. Dead players have dark icons without blue.
+- Riot's damage shows my R in 8 fights of the Senna and Jinx games. The video shows a cast in all 8.
+- One seek takes about 55 ms, and several videos at once are not faster.
