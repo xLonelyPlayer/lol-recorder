@@ -1,5 +1,6 @@
 import { $, createPicture, element, fetchJson, toClock, toDate } from './elements.js'
 import { createMatch, resultTexts } from './match.js'
+import { gamesBetween, groupGames, rangeOf, toHours, toTotals } from './periods.js'
 import { openSettings } from './settings.js'
 import { createRecording } from './video.js'
 
@@ -10,6 +11,7 @@ const phaseTexts = { idle: 'Waiting for League', clientOpen: 'Ready to record', 
 const toGold = gold => gold == null ? 'No gold data' : `${gold.toLocaleString()} gold`
 /** What the list leaves out, shown when the mouse rests on a game. */
 const toDetails = row => `${resultTexts[row.result]}, ${row.queue}, ${toDate(row.startedAt)}`
+const toCount = count => `${count} ${count === 1 ? 'game' : 'games'}`
 
 // --- Actions ---
 
@@ -37,6 +39,13 @@ const createGame = game => {
   return element('li', {}, link, ...(game.hasVideo ? [createStarButton(game)] : []))
 }
 
+const createGroup = ({ title, games }) => {
+  const list = element('ul', {}, ...games.map(createGame))
+  if (!title) return list
+  const { text, seconds } = toTotals(games)
+  return element('section', {}, element('h2', { title: `${toCount(games.length)}, ${toHours(seconds)}` }, title, element('span', { className: 'quiet' }, text)), list)
+}
+
 const markSelected = () => document.querySelectorAll('#games a').forEach(link => { link.ariaCurrent = link.hash === location.hash ? 'page' : null })
 
 /** The open game, and the player in its card. Null player means me. */
@@ -55,7 +64,7 @@ const showGame = async () => {
   if (!key) {
     shown = null
     $('recording').replaceChildren()
-    $('match').replaceChildren(element('p', { className: 'empty' }, document.querySelector('#games a')
+    $('match').replaceChildren(element('p', { className: 'empty' }, games.length > 0
       ? 'Pick a game to see its numbers and its fights.'
       : 'No games yet. Leave this running and play a game of League. It is recorded from start to end.'))
     return
@@ -78,15 +87,42 @@ const showGame = async () => {
 const isRunning = () => shown?.game.finished === false
 const isIncomplete = () => shown?.game.finished === true && !shown.game.match?.timesMs.length
 
+const viewFields = ['period', 'grouping', 'from', 'to']
+const readView = () => Object.fromEntries(viewFields.map(id => [id, $(id).value]))
+
+let games = []
 let shownGames = ''
-const refreshGames = async () => {
-  const games = await fetchJson('/api/games')
-  if (JSON.stringify(games) === shownGames) return
-  shownGames = JSON.stringify(games)
+const renderGames = () => {
+  const view = readView()
+  const now = Date.now()
+  // The date is part of it, because "Today" is another day after midnight.
+  const next = JSON.stringify([games, view, new Date(now).toDateString()])
+  if (next === shownGames) return
+  shownGames = next
+  const shownHere = gamesBetween(games, rangeOf(view, now))
+  const { wins, losses, text } = toTotals(shownHere)
+  $('dates').hidden = view.period !== 'dates'
+  $('totals').textContent = shownHere.length > 0
+    ? `${toCount(shownHere.length)}: ${text}${wins + losses > 0 ? ` (${Math.round(wins / (wins + losses) * 100)}%)` : ''}`
+    : games.length > 0 ? 'No games in this period.' : ''
   const focusedId = document.activeElement?.id
-  $('games').replaceChildren(...games.map(createGame))
+  $('games').replaceChildren(...groupGames(shownHere, view.grouping, now).map(createGroup))
   markSelected()
   if (focusedId) $(focusedId)?.focus()
+}
+const refreshGames = async () => {
+  games = await fetchJson('/api/games')
+  renderGames()
+}
+
+/** The choice stays after a restart. A stored value that no longer exists leaves the first option. */
+const restoreView = () => {
+  const saved = JSON.parse(localStorage.getItem('view') ?? '{}')
+  for (const id of viewFields) {
+    const before = $(id).value
+    $(id).value = saved[id] ?? before
+    if ($(id).value === '') $(id).value = before
+  }
 }
 
 let lastPhase = null
@@ -127,7 +163,12 @@ $('stop').onclick = async () => {
 }
 
 $('open-settings').onclick = openSettings
+$('view').oninput = () => {
+  localStorage.setItem('view', JSON.stringify(readView()))
+  renderGames()
+}
 window.onhashchange = showGame
+restoreView()
 await refreshStatus()
 await showGame()
 setInterval(refreshStatus, 5000)
