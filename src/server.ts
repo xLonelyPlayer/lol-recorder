@@ -4,12 +4,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { calculateBookmarks, partLength } from './calc/bookmarks.ts'
-import { championsByPlayer } from './calc/history.ts'
+import { championsByPlayer, type Names, type StoredMatch } from './calc/history.ts'
+import { describeMatch, iconKinds } from './calc/match.ts'
 import { parseRange } from './calc/range.ts'
 import { isRecordId, videoName } from './calc/record.ts'
 import type { Settings } from './data/defaults.ts'
 import type { GameRecord } from './data/types.ts'
-import { iconFile, readNames, readRows } from './history.ts'
+import { iconFile, readNames, readRows, readThings } from './history.ts'
 import type { Store } from './io/store.ts'
 import type { Status } from './recorder.ts'
 
@@ -17,9 +18,9 @@ type Deps = { readonly store: Store; readonly settings: Settings; readonly statu
 
 const webFolder = join(import.meta.dirname, '..', 'web')
 /** Only these files are served, so a path can never lead out of the folder. */
-const pageFiles: ReadonlyMap<string, readonly [file: string, type: string]> = new Map([
+const pageFiles: ReadonlyMap<string, readonly [file: string, type: string]> = new Map<string, readonly [string, string]>([
   ['/', ['index.html', 'text/html; charset=utf-8']],
-  ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ...['app', 'elements', 'match', 'video'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']] as const),
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/icon.ico', ['icon.ico', 'image/x-icon']],
 ])
@@ -76,13 +77,26 @@ export const createPageServer = ({ store, settings, status, stop }: Deps): Serve
   const findRecord = async (id: string): Promise<GameRecord | null> =>
     isRecordId(id) ? (await store.readRecords()).find(record => record.id === id) ?? null : null
 
-  const describeGame = async (record: GameRecord) => {
-    const [rows, videos, matches, names] = await Promise.all([readRows(store), store.listVideos(), store.readMatches(), readNames(store)])
-    const bytesOf = new Map(videos.filter(video => video.id === record.id).map(video => [video.file, video.bytes]))
+  const describeRecording = async (record: GameRecord, matches: readonly StoredMatch[], names: Names) => {
+    const bytesOf = new Map((await store.listVideos()).filter(video => video.id === record.id).map(video => [video.file, video.bytes]))
     const parts = record.parts
       .filter(({ part }) => bytesOf.has(videoName(part)))
       .map(({ part }) => ({ part, durationMs: partLength(record, part), bytes: bytesOf.get(videoName(part)) }))
-    return { finished: record.finished, row: rows.find(row => row.recordId === record.id), parts, bookmarks: calculateBookmarks(record, settings, championsByPlayer(record, matches, names)) }
+    return { finished: record.finished, parts, bookmarks: calculateBookmarks(record, settings, championsByPlayer(record, matches, names)) }
+  }
+
+  /** One line of the list with everything behind it: the recording, the match, or both. Null when the key is unknown. */
+  const describeGame = async (key: string) => {
+    const [rows, records, matches, names] = await Promise.all([readRows(store), store.readRecords(), store.readMatches(), readNames(store)])
+    const row = rows.find(known => known.key === key)
+    if (!row) return null
+    const record = records.find(known => known.id === row.recordId)
+    const stored = row.gameId === null ? undefined : matches.find(({ match }) => (match as { readonly gameId?: unknown }).gameId === row.gameId)
+    return {
+      row,
+      ...(record ? await describeRecording(record, matches, names) : { finished: true, parts: [], bookmarks: [] }),
+      match: stored ? describeMatch(stored, await store.readTimeline(row.gameId!), names, await readThings(store)) : null,
+    }
   }
 
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -119,12 +133,13 @@ export const createPageServer = ({ store, settings, status, stop }: Deps): Serve
     if (path === '/api/status') return sendJson(response, status())
     if (path === '/api/games') return sendJson(response, await readRows(store))
     if (area === 'api' && second === 'games' && fourth === undefined) {
-      const record = await findRecord(third)
-      return record ? sendJson(response, await describeGame(record)) : send(response, 404, 'No such game')
+      const game = await describeGame(third)
+      return game ? sendJson(response, game) : send(response, 404, 'No such game')
     }
-    const iconId = /^\/assets\/champion\/(\d+)\.png$/.exec(path)?.[1]
-    if (iconId) {
-      const icon = await store.readAsset(iconFile(Number(iconId)))
+    const [, iconKind, iconId] = /^\/assets\/(\w+)\/(\d+)\.png$/.exec(path) ?? []
+    const kind = iconKinds.find(known => known === iconKind)
+    if (kind) {
+      const icon = await store.readAsset(iconFile(kind, Number(iconId)))
       return icon ? send(response, 200, icon, 'image/png') : send(response, 404, 'No such icon')
     }
     if (area === 'video' && fourth === undefined && isRecordId(second) && /^\d+$/.test(third)) {

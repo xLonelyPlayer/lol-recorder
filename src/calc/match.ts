@@ -1,0 +1,150 @@
+import { fields, list, number, type Fields } from './fields.ts'
+import type { Names, StoredMatch } from './history.ts'
+
+/** An item or a summoner spell, with the place of its picture in the League client. */
+type Thing = { readonly name: string; readonly iconPath: string }
+export type Things = { readonly items: ReadonlyMap<number, Thing>; readonly spells: ReadonlyMap<number, Thing> }
+
+export const iconKinds = ['champion', 'item', 'spell'] as const
+export type IconKind = typeof iconKinds[number]
+export type Icon = { readonly kind: IconKind; readonly id: number; readonly path: string }
+
+type Named = { readonly id: number; readonly name: string }
+
+export type Player = {
+  readonly id: number
+  readonly isMe: boolean
+  readonly championId: number
+  readonly champion: string
+  readonly name: string
+  readonly level: number
+  readonly spells: readonly Named[]
+  /** Seven slots, the last one is the trinket. */
+  readonly items: readonly (Named | null)[]
+  readonly kills: number
+  readonly deaths: number
+  readonly assists: number
+  /** Share of the team's kills with this player, 0 to 1. */
+  readonly killShare: number
+  readonly cs: number
+  readonly csPerMinute: number
+  readonly gold: number
+  readonly goldPerMinute: number
+  readonly damage: number
+  readonly damageTaken: number
+  readonly vision: number
+  /** Totals at each moment of `timesMs`. */
+  readonly goldAt: readonly number[]
+  readonly csAt: readonly number[]
+}
+
+export type Team = {
+  readonly id: number
+  readonly isWin: boolean
+  readonly kills: number
+  readonly gold: number
+  readonly towers: number
+  readonly dragons: number
+  readonly barons: number
+  readonly heralds: number
+  readonly grubs: number
+  readonly players: readonly Player[]
+}
+
+export type MatchDetails = {
+  /** Game times of the timeline, one per minute and one at the end. Empty without a timeline. */
+  readonly timesMs: readonly number[]
+  readonly teams: readonly Team[]
+}
+
+const itemSlots = ['item0', 'item1', 'item2', 'item3', 'item4', 'item5', 'item6'] as const
+
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0)
+
+const toThings = (value: unknown): ReadonlyMap<number, Thing> =>
+  new Map(list(value).map(({ id, name, iconPath }) => [number(id), { name: String(name), iconPath: String(iconPath) }]))
+
+export const parseThings = (items: unknown, spells: unknown): Things => ({ items: toThings(items), spells: toThings(spells) })
+
+const framesOf = (timeline: unknown): readonly Fields[] => list(fields(timeline)['frames'])
+export const hasFrames = (timeline: unknown): boolean => framesOf(timeline).length > 0
+
+const itemIdsOf = (participant: Fields): readonly number[] => itemSlots.map(slot => number(fields(participant['stats'])[slot]))
+const spellIdsOf = (participant: Fields): readonly number[] => [number(participant['spell1Id']), number(participant['spell2Id'])]
+
+/** Every picture that the stored games show, each one once. */
+export const iconsOf = (stored: readonly StoredMatch[], recordedChampionIds: readonly number[], things: Things): readonly Icon[] => {
+  const participants = stored.flatMap(({ match }) => list(fields(match)['participants']))
+  const known = (kind: IconKind, ids: readonly number[], from: ReadonlyMap<number, Thing>): readonly Icon[] =>
+    [...new Set(ids)].flatMap(id => from.has(id) ? [{ kind, id, path: from.get(id)!.iconPath }] : [])
+  const championIds = new Set([...recordedChampionIds, ...participants.map(participant => number(participant['championId']))])
+  return [
+    ...[...championIds].map(id => ({ kind: 'champion' as const, id, path: `/lol-game-data/assets/v1/champion-icons/${id}.png` })),
+    ...known('item', participants.flatMap(itemIdsOf), things.items),
+    ...known('spell', participants.flatMap(spellIdsOf), things.spells),
+  ]
+}
+
+/** All players of a match with everything the page shows about them. */
+export const describeMatch = ({ puuid, match }: StoredMatch, timeline: unknown, names: Names, things: Things): MatchDetails => {
+  const game = fields(match)
+  const participants = list(game['participants'])
+  const accounts = new Map(list(game['participantIdentities']).map(({ participantId, player }) => [participantId, fields(player)]))
+  const minutes = number(game['gameDuration']) / 60
+  const perMinute = (value: number): number => minutes > 0 ? value / minutes : 0
+  // A frame lists its players under their number.
+  const frames = framesOf(timeline).map(frame => ({ timeMs: number(frame['timestamp']), players: list(Object.values(fields(frame['participantFrames']))) }))
+
+  const toPlayer = (participant: Fields, teamKills: number): Player => {
+    const id = number(participant['participantId'])
+    const stats = fields(participant['stats'])
+    const stat = (name: string): number => number(stats[name])
+    const cs = stat('totalMinionsKilled') + stat('neutralMinionsKilled')
+    const championId = number(participant['championId'])
+    const mine = frames.map(frame => frame.players.find(player => player['participantId'] === id) ?? {})
+    return {
+      id,
+      isMe: accounts.get(id)?.['puuid'] === puuid,
+      championId,
+      champion: names.champions.find(champion => champion.id === championId)?.name ?? `Champion ${championId}`,
+      name: String(accounts.get(id)?.['gameName'] ?? ''),
+      level: stat('champLevel'),
+      spells: spellIdsOf(participant).map(spell => ({ id: spell, name: things.spells.get(spell)?.name ?? `Spell ${spell}` })),
+      items: itemIdsOf(participant).map(item => item === 0 ? null : { id: item, name: things.items.get(item)?.name ?? `Item ${item}` }),
+      kills: stat('kills'),
+      deaths: stat('deaths'),
+      assists: stat('assists'),
+      killShare: teamKills > 0 ? (stat('kills') + stat('assists')) / teamKills : 0,
+      cs,
+      csPerMinute: perMinute(cs),
+      gold: stat('goldEarned'),
+      goldPerMinute: perMinute(stat('goldEarned')),
+      damage: stat('totalDamageDealtToChampions'),
+      damageTaken: stat('totalDamageTaken'),
+      vision: stat('visionScore'),
+      goldAt: mine.map(player => number(player['totalGold'])),
+      csAt: mine.map(player => number(player['minionsKilled']) + number(player['jungleMinionsKilled'])),
+    }
+  }
+
+  const toTeam = (id: number): Team => {
+    const members = participants.filter(participant => participant['teamId'] === id)
+    const kills = sum(members.map(member => number(fields(member['stats'])['kills'])))
+    const players = members.map(member => toPlayer(member, kills))
+    const team = list(game['teams']).find(known => known['teamId'] === id) ?? {}
+    return {
+      id,
+      isWin: members.some(member => fields(member['stats'])['win'] === true),
+      kills,
+      gold: sum(players.map(player => player.gold)),
+      towers: number(team['towerKills']),
+      dragons: number(team['dragonKills']),
+      barons: number(team['baronKills']),
+      heralds: number(team['riftHeraldKills']),
+      grubs: number(team['hordeKills']),
+      players,
+    }
+  }
+
+  return { timesMs: frames.map(frame => frame.timeMs), teams: [...new Set(participants.map(participant => number(participant['teamId'])))].map(toTeam) }
+}

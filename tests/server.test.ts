@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendFile, writeFile } from 'node:fs/promises'
+import { appendFile, readFile, writeFile } from 'node:fs/promises'
 import { request, type IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -59,6 +59,7 @@ test('status, list and one game', async t => {
   assert.deepEqual(game.row, rows[0])
   assert.deepEqual(game.parts, [{ part: 1, durationMs: 60000, bytes: 1000 }])
   assert.equal(game.finished, false)
+  assert.equal(game.match, null)
   assert.deepEqual(game.bookmarks, [{ part: 1, startMs: 15000, endMs: 38000, tags: [{ kind: 'kill', label: 'Killed Ahri', atMs: 30000 }] }])
 })
 
@@ -157,4 +158,20 @@ test('a video keeps the size the page asked for while the file grows', async t =
   assert.equal((await ask(`/video/${id}/1?bytes=1000`, { headers: { Range: 'bytes=990-' } })).body.length, 10)
   assert.equal((await ask(`/video/${id}/1?bytes=1000`)).body.length, 1000)
   for (const query of ['', '?bytes=2000', '?bytes=undefined', '?bytes=-5']) assert.equal(await sizeOf(query), 'bytes 0-9/1004', query)
+})
+
+test('a match without a recording opens with all players, timeline and pictures', async t => {
+  const { store, json, ask } = await setUp(t)
+  await store.saveMatch(5000, { puuid: 'puuid-0', match: JSON.parse(await readFile(new URL('./fixtures/match-detail.json', import.meta.url), 'utf8')) })
+  await store.saveTimeline(5000, { frames: [{ timestamp: 0, participantFrames: { 1: { participantId: 1, totalGold: 500, minionsKilled: 1, jungleMinionsKilled: 2 } } }] })
+  await store.saveAsset('items.json', Buffer.from(JSON.stringify([{ id: 3340, name: 'Ward', iconPath: '/x' }])))
+  await store.saveAsset('item-3340.png', Buffer.from('ward'))
+  await store.saveAsset('spell-4.png', Buffer.from('flash'))
+  const game = await json('/api/games/5000')
+  assert.deepEqual([game.row.key, game.row.recordId, game.finished, game.parts, game.bookmarks], ['5000', null, true, [], []])
+  assert.deepEqual([game.match.teams.length, game.match.teams[0].players.length, game.match.teams[0].players[0].goldAt], [2, 5, [500]])
+  assert.equal(game.match.teams[0].players[0].items[6].name, 'Ward')
+  assert.equal((await ask('/assets/item/3340.png')).body.toString(), 'ward')
+  assert.equal((await ask('/assets/spell/4.png')).body.toString(), 'flash')
+  for (const bad of ['/assets/item/1.png', '/assets/items/3340.png', '/assets/item/..%2fitems.json', '/api/games/5001']) assert.equal((await ask(bad)).status, 404, bad)
 })

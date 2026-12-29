@@ -14,25 +14,29 @@ const summoner = { puuid: 'puuid-0' }
 const setUp = async (t: TestContext) => {
   const dataDir = await temporaryFolder(t)
   const store = createStore(dataDir)
-  const world = { ids: [5000], up: true, asked: [] as string[], waits: [] as number[], onWait: (_count: number) => undefined as void }
+  const world = { ids: [5000], up: true, asked: [] as string[], limits: new Map<string, number | undefined>(), noTimeline: [] as number[], waits: [] as number[], onWait: (_count: number) => undefined as void }
   const answer = (path: string): unknown => {
     world.asked.push(path)
     if (!world.up) return null
     if (path === '/lol-summoner/v1/current-summoner') return summoner
     if (path.startsWith('/lol-match-history/v1/products/lol/current-summoner/matches')) return { games: { games: world.ids.map(gameId => ({ gameId })) } }
+    if (path.startsWith('/lol-match-history/v1/game-timelines/')) return world.noTimeline.includes(Number(path.split('/').at(-1))) ? null : { frames: [{ timestamp: 0, participantFrames: {} }] }
+    if (path === '/lol-game-data/assets/v1/items.json') return [{ id: 3340, name: 'Ward', iconPath: '/lol-game-data/ward.png' }]
+    if (path === '/lol-game-data/assets/v1/summoner-spells.json') return [{ id: 4, name: 'Flash', iconPath: '/lol-game-data/flash.png' }]
     if (path.startsWith('/lol-match-history/v1/games/')) return { ...detail, gameId: Number(path.split('/').at(-1)) }
     if (path === '/lol-game-data/assets/v1/champion-summary.json') return [{ id: 163, name: 'Taliyah', alias: 'Taliyah' }]
     if (path === '/lol-game-queues/v1/queues') return [{ id: 420, name: 'Ranked' }]
-    if (path === '/lol-game-data/assets/v1/champion-icons/163.png') return 'icon'
+    if (path.startsWith('/lol-game-data/') && path.endsWith('.png')) return 'icon'
     return null
   }
-  const client: Client = { isUp: async () => world.up, gameId: async () => null, get: async path => answer(path),
+  const client: Client = { isUp: async () => world.up, gameId: async () => null, get: async (path, answerMs) => { world.limits.set(path, answerMs); return answer(path) },
     getFile: async path => { const value = answer(path); return value === null ? null : Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)) } }
   const history = createHistory({ client, store, wait: async ms => { world.waits.push(ms); world.onWait(world.waits.length) } })
   const record = (gameId: number, finished = true) => store.createRecord({ ...emptyRecord, id: `2026-12-28T21-04-${finished ? 10 : 20}`, gameId, finished })
   return { store, world, history, record, readLog: () => readFileSync(join(dataDir, 'log.txt'), 'utf8') }
 }
 const details = (asked: readonly string[]) => asked.filter(path => path.startsWith('/lol-match-history/v1/games/')).length
+const timelines = (asked: readonly string[]) => asked.filter(path => path.includes('/game-timelines/')).map(path => Number(path.split('/').at(-1)))
 
 test('stores each new match once, with names and icons', async t => {
   const { store, world, history } = await setUp(t)
@@ -42,10 +46,45 @@ test('stores each new match once, with names and icons', async t => {
   assert.equal((await store.readAsset('champion-163.png'))?.toString(), 'icon')
   assert.ok(await store.readAsset('champion-summary.json'))
   assert.ok(await store.readAsset('queues.json'))
+  assert.ok(await store.readAsset('champion-86.png')) // another player
+  assert.ok(await store.readAsset('item-3340.png'))
+  assert.ok(await store.readAsset('spell-4.png'))
+  assert.deepEqual(timelines(world.asked), [5001, 5000])
+  assert.ok(await store.readTimeline(5000))
   const before = world.asked.length
   await history.sync()
   assert.equal(details(world.asked), 2)
-  assert.deepEqual(world.asked.slice(before).filter(path => path.includes('game-data') || path.includes('queues')), [])
+  assert.deepEqual(world.asked.slice(before).filter(path => path.includes('game-data') || path.includes('queues') || path.includes('timelines')), [])
+})
+
+test('a missing timeline does not stop the others and is asked again next time', async t => {
+  const { store, world, history } = await setUp(t)
+  world.ids = [5000, 5001, 5002]
+  world.noTimeline = [5001]
+  await history.sync()
+  assert.deepEqual(timelines(world.asked), [5002, 5001, 5000])
+  assert.equal(await store.readTimeline(5001), null)
+  assert.ok(await store.readTimeline(5000))
+  assert.ok(world.limits.get('/lol-match-history/v1/game-timelines/5000')! >= 10000) // the client fetches it from a server first
+  world.noTimeline = []
+  await history.sync()
+  assert.deepEqual(timelines(world.asked).slice(3), [5001])
+  assert.ok(await store.readTimeline(5001))
+})
+
+test('after a game, asks again until the timeline is there too', async t => {
+  const { store, world, history, record, readLog } = await setUp(t)
+  await record(5000)
+  world.noTimeline = [5000]
+  world.onWait = count => { if (count === 3) world.noTimeline = [] }
+  await history.syncAfterGame()
+  assert.deepEqual(world.waits, [30000, 60000, 60000])
+  assert.ok(await store.readTimeline(5000))
+  await record(6000)
+  world.ids = [6000]
+  world.noTimeline = [6000]
+  await history.syncAfterGame()
+  assert.match(readLog(), /game 6000 has no timeline/)
 })
 
 test('after a game, waits 30 s and asks again until the match is there', async t => {

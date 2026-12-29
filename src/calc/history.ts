@@ -1,4 +1,5 @@
 import type { GameRecord } from '../data/types.ts'
+import { fields, list, number } from './fields.ts'
 
 /** Match detail exactly as the League client sent it, with the account that played it. */
 export type StoredMatch = { readonly puuid: string; readonly match: unknown }
@@ -12,6 +13,8 @@ export type Names = {
 export type Row = {
   readonly key: string
   readonly recordId: string | null
+  /** Null when there is no match for the recording. */
+  readonly gameId: number | null
   readonly startedAt: number
   readonly championId: number | null
   readonly champion: string
@@ -24,7 +27,6 @@ export type Row = {
   readonly starred: boolean
 }
 
-type Fields = Readonly<Record<string, unknown>>
 type Match = Pick<Row, 'result' | 'gold' | 'startedAt' | 'durationSeconds'> & {
   readonly gameId: number
   readonly championId: number
@@ -35,9 +37,6 @@ type Match = Pick<Row, 'result' | 'gold' | 'startedAt' | 'durationSeconds'> & {
 
 const linkWithinMs = 10 * 60000
 
-const fields = (value: unknown): Fields => typeof value === 'object' && value !== null ? value as Fields : {}
-const list = (value: unknown): readonly Fields[] => Array.isArray(value) ? value.map(fields) : []
-const number = (value: unknown): number => typeof value === 'number' ? value : 0
 const isGameId = (value: unknown): value is number => typeof value === 'number' && value > 0
 const isSameText = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 
@@ -103,6 +102,7 @@ const toRow = (match: Match | null, record: GameRecord | null, names: Names, rec
   return {
     key: record?.id ?? String(match?.gameId),
     recordId: record?.id ?? null,
+    gameId: match?.gameId ?? null,
     startedAt: record?.startedAt ?? match?.startedAt ?? 0,
     championId: match?.championId ?? champion?.id ?? null,
     champion: champion?.name ?? (record?.championAlias || `Champion ${match?.championId ?? 'unknown'}`),

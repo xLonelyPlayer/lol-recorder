@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { gameIdsOf, isReadable, listRows, newMatchIds, parseNames, type Names, type Row } from './calc/history.ts'
+import { hasFrames, iconsOf, parseThings, type Icon, type Things } from './calc/match.ts'
 import type { Client } from './io/client.ts'
 import type { Store } from './io/store.ts'
 
@@ -13,15 +14,20 @@ export type History = {
 const tries = 10
 const betweenTriesMs = 60000
 const afterGameMs = 30000
+/** The client fetches a timeline from a server first. That took more than 9 seconds once. */
+const timelineAnswerMs = 20000
 const championFile = 'champion-summary.json'
 const queueFile = 'queues.json'
+const itemFile = 'items.json'
+const spellFile = 'summoner-spells.json'
 
-export const iconFile = (championId: number): string => `champion-${championId}.png`
+export const iconFile = (kind: Icon['kind'], id: number): string => `${kind}-${id}.png`
 
-export const readNames = async (store: Store): Promise<Names> => {
-  const readJson = async (name: string): Promise<unknown> => JSON.parse((await store.readAsset(name))?.toString() ?? 'null')
-  return parseNames(await readJson(championFile), await readJson(queueFile))
-}
+const readJson = async (store: Store, name: string): Promise<unknown> => JSON.parse((await store.readAsset(name))?.toString() ?? 'null')
+
+export const readNames = async (store: Store): Promise<Names> => parseNames(await readJson(store, championFile), await readJson(store, queueFile))
+
+export const readThings = async (store: Store): Promise<Things> => parseThings(await readJson(store, itemFile), await readJson(store, spellFile))
 
 /** Everything the list of games shows. */
 export const readRows = async (store: Store): Promise<readonly Row[]> => {
@@ -44,15 +50,34 @@ export const createHistory = ({ client, store, wait = sleep }: { readonly client
     const saved = await Promise.all([
       saveFromClient('/lol-game-data/assets/v1/champion-summary.json', championFile),
       saveFromClient('/lol-game-queues/v1/queues', queueFile),
+      saveFromClient('/lol-game-data/assets/v1/items.json', itemFile),
+      saveFromClient('/lol-game-data/assets/v1/summoner-spells.json', spellFile),
     ])
     hasNames = saved.every(Boolean)
   }
 
   const fetchIcons = async (): Promise<void> => {
-    const championIds = new Set((await readRows(store)).map(row => row.championId).filter(id => id !== null))
-    for (const id of championIds) {
-      if (!await store.readAsset(iconFile(id))) await saveFromClient(`/lol-game-data/assets/v1/champion-icons/${id}.png`, iconFile(id))
+    const championIds = (await readRows(store)).map(row => row.championId).filter(id => id !== null)
+    for (const { kind, id, path } of iconsOf(await store.readMatches(), championIds, await readThings(store))) {
+      if (!await store.readAsset(iconFile(kind, id))) await saveFromClient(path, iconFile(kind, id))
     }
+  }
+
+  /** One after the other, newest first. A timeline that is not there is asked again at the next sync. */
+  const fetchTimelines = async (isCurrent: () => boolean): Promise<void> => {
+    const known = await store.listTimelines()
+    const missing = [...gameIdsOf(await store.readMatches())].filter(id => !known.has(id)).toSorted((a, b) => b - a)
+    for (const id of missing) {
+      if (!isCurrent()) return
+      const timeline = await client.get(`/lol-match-history/v1/game-timelines/${id}`, timelineAnswerMs)
+      if (hasFrames(timeline)) await store.saveTimeline(id, timeline)
+    }
+  }
+
+  /** What the client still has to send about a game. Null when everything is stored. */
+  const findGap = async (gameId: number): Promise<string | null> => {
+    if (!gameIdsOf(await store.readMatches()).has(gameId)) return 'is not in the list'
+    return (await store.listTimelines()).has(gameId) ? null : 'has no timeline'
   }
 
   /** False when the client did not answer. It offers only the 20 newest matches. */
@@ -74,20 +99,23 @@ export const createHistory = ({ client, store, wait = sleep }: { readonly client
     try {
       const expectedGameId = (await store.readRecords()).find(record => record.finished)?.gameId ?? null
       let hasAnswer = false
+      let gap: string | null = null
       if (firstWaitMs > 0) await wait(firstWaitMs)
       for (let attempt = 1; attempt <= tries && thisRun === latestRun; attempt++) {
         hasAnswer = await fetchMatches()
         if (hasAnswer) {
           await fetchNames()
           await fetchIcons()
-          if (expectedGameId === null || gameIdsOf(await store.readMatches()).has(expectedGameId)) return
+          await fetchTimelines(() => thisRun === latestRun)
+          gap = expectedGameId === null ? null : await findGap(expectedGameId)
+          if (gap === null) return
         }
         if (attempt < tries) await wait(betweenTriesMs)
       }
       // Only the open client knows results. After a game it needs over a minute, and closing it earlier is normal.
       if (thisRun === latestRun) {
         await store.log(hasAnswer
-          ? `Match history: gave up after ${tries} tries, game ${expectedGameId} is not in the list`
+          ? `Match history: gave up after ${tries} tries, game ${expectedGameId} ${gap}`
           : `Match history: the League client did not answer. New results${expectedGameId === null ? '' : `, such as game ${expectedGameId},`} come when it opens again`)
       }
     } catch (error) {

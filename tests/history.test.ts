@@ -26,7 +26,7 @@ test('row has champion, result, gold, duration, queue and date', () => {
   const [row] = listRows([{ puuid: 'puuid-0', match: detail }], [], names, none)
   const mine = detail.participants[detail.participantIdentities.findIndex((i: any) => i.player.puuid === 'puuid-0')].stats
   assert.deepEqual(row, {
-    key: '5000', recordId: null, startedAt: detail.gameCreation, championId: 163, champion: 'Taliyah', result: 'win',
+    key: '5000', recordId: null, gameId: 5000, startedAt: detail.gameCreation, championId: 163, champion: 'Taliyah', result: 'win',
     gold: mine.goldEarned, durationSeconds: 2047, queue: 'Ranqueada Solo/Duo', hasVideo: false, starred: false,
   })
   assert.ok(mine.goldEarned > 0)
@@ -84,7 +84,7 @@ test('two recordings never share one match', () => {
 
 test('a recording without a match has result and gold unknown', () => {
   const [row] = listRows([], [{ ...emptyRecord, championAlias: 'Bard', gameTimeSeconds: 1749.3 }], names, none)
-  assert.deepEqual(row, { key: emptyRecord.id, recordId: emptyRecord.id, startedAt: emptyRecord.startedAt, championId: 432, champion: 'Bardo', result: 'unknown',
+  assert.deepEqual(row, { key: emptyRecord.id, recordId: emptyRecord.id, gameId: null, startedAt: emptyRecord.startedAt, championId: 432, champion: 'Bardo', result: 'unknown',
     gold: null, durationSeconds: 1749, queue: 'CLASSIC', hasVideo: false, starred: false })
 })
 

@@ -21,6 +21,10 @@ export type Store = {
   freeBytes(): Promise<number>
   readMatches(): Promise<readonly StoredMatch[]>
   saveMatch(gameId: number, stored: StoredMatch): Promise<void>
+  /** What each player had at each minute, exactly as the League client sent it. Null when it is not there yet. */
+  readTimeline(gameId: number): Promise<unknown | null>
+  saveTimeline(gameId: number, timeline: unknown): Promise<void>
+  listTimelines(): Promise<ReadonlySet<number>>
   /** Names and pictures from the League client. Null when it is not there yet. */
   readAsset(name: string): Promise<Buffer | null>
   saveAsset(name: string, content: Uint8Array): Promise<void>
@@ -60,6 +64,7 @@ const listFolder = async (path: string): Promise<readonly string[]> => {
 export const createStore = (dataDir: string): Store => {
   const gamesDir = join(dataDir, 'games')
   const matchesDir = join(dataDir, 'matches')
+  const timelinesDir = join(dataDir, 'timelines')
   const assetsDir = join(dataDir, 'assets')
   const queues = new Map<string, Promise<unknown>>()
   /** A match never changes, so each file is read once. */
@@ -142,6 +147,12 @@ export const createStore = (dataDir: string): Store => {
       await mkdir(matchesDir, { recursive: true })
       await replaceFile(join(matchesDir, `${gameId}.json`), JSON.stringify(stored))
     },
+    readTimeline: gameId => readFile(join(timelinesDir, `${gameId}.json`), 'utf8').then(JSON.parse).catch(() => null),
+    saveTimeline: async (gameId, timeline) => {
+      await mkdir(timelinesDir, { recursive: true })
+      await replaceFile(join(timelinesDir, `${gameId}.json`), JSON.stringify(timeline))
+    },
+    listTimelines: async () => new Set((await listFolder(timelinesDir)).filter(file => /^\d+\.json$/.test(file)).map(file => parseInt(file))),
     readAsset: name => readFile(join(assetsDir, name)).catch(error => {
       if (errorCode(error) === 'ENOENT') return null
       throw error

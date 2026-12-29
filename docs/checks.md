@@ -58,3 +58,8 @@ A ranked game of 26 minutes, recorded from start to end by `npm start`'s program
 - Overlays of Overwolf apps are part of the video.
 
 Still open: OBS closing 30 s after the League client, and the start with Windows.
+
+**Match timelines (December 28)**
+
+- `/lol-match-history/v1/game-timelines/<game ID>` has one frame per minute and one at the end, for all ten players. All 27 stored matches still had one, and the last frame equals the gold and CS of the match result.
+- The client fetches a timeline from a server first. One answer took more than 9 seconds, so the limit is 20 seconds. Asked again, it answers in about 15 ms.
