@@ -58,6 +58,16 @@ dialog .quiet { font-size: .9375rem; }
 /* Games */
 nav { padding: .75rem .5rem; }
 nav li { position: relative; }
+#view { display: grid; grid-template: auto auto / 1fr 1fr; grid-auto-flow: column; gap: .15rem .5rem; padding: 0 .75rem; }
+#view label, #totals { font-size: .875rem; color: var(--quiet); }
+#view :is(select, input) { width: 100%; min-width: 0; padding: .2rem .35rem; border: 1px solid var(--line); border-radius: .25rem; font: inherit; font-size: .9375rem; color: inherit; background: var(--ground); }
+#view :is(select, input):hover { border-color: var(--gold); }
+#dates { grid-area: 3 / 1 / auto / -1; display: grid; grid-template-columns: auto 1fr; gap: .35rem .5rem; align-items: center; margin-top: .35rem; }
+#totals { padding: .5rem .75rem; }
+/* The title of a period stays in view while its games scroll by. */
+nav h2 { position: sticky; top: -.75rem; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: .5rem; padding: .5rem .75rem .25rem; font-size: 1rem; background: var(--ground); }
+nav h2 .quiet { font-size: .875rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+nav section + section { margin-top: .5rem; }
 .game { display: grid; grid-template-columns: 2.75rem 1fr auto; column-gap: .75rem; padding: .5rem .75rem; border-radius: .25rem; color: inherit; text-decoration: none; }
 .game:hover { background: var(--raised); }
 .game[aria-current] { background: var(--raised); box-shadow: inset 4px 0 var(--gold); }

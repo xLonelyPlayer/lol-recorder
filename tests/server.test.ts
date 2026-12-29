@@ -199,7 +199,7 @@ test('the page always fits the running recorder, also when its files change on d
 
 test('every file that the page loads is served', async t => {
   const { ask } = await setUp(t)
-  const scripts = ['app.js', 'elements.js', 'match.js', 'settings.js', 'video.js']
+  const scripts = ['app.js', 'elements.js', 'match.js', 'periods.js', 'settings.js', 'video.js']
   for (const script of scripts) {
     const { status, body } = await ask(`/${script}`)
     assert.equal(status, 200, script)
