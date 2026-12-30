@@ -363,19 +363,20 @@ li:has(.casts :nth-child(2)) > .time + .event small { display: block; margin: 0;
   aside > section > :last-child { flex: 0 1 auto; min-height: 10rem; overflow-y: auto; scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
 }
 
-/* The recording covers everything below the title bar. What is behind it keeps its place, but cannot be reached. */
-.size { display: block; margin: 0 0 .5rem auto; }
-.big-video:has(video) {
-  overflow: hidden;
-  main { visibility: hidden; }
-  aside { position: fixed; inset: env(titlebar-area-height, 2.5rem) 0 0; z-index: 2; overflow-y: auto; padding-block: .75rem; }
-  /* The card is higher than the timeline beside it. The third row is the difference, and the video has it too. */
-  section { display: grid; grid-template: auto minmax(0, 1fr) auto 5rem / minmax(0, 1fr) 21rem; column-gap: 1rem; height: calc(100% - 2.25rem); }
-  h2 { grid-column: 1 / -1; margin-top: 0; }
-  video { grid-area: 2 / 1 / 4 / 1; height: 100%; aspect-ratio: auto; }
-  .now { grid-area: 3 / 2 / 5 / 2; }
-  .timeline { grid-area: 4 / 1; margin-bottom: 0; }
-  section > :last-child { grid-area: 2 / 2; overflow-y: auto; scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
+/* The video in the place of the numbers. The top of the card stays, and so does the column with the events. */
+.switch { display: block; margin: 0 0 .5rem auto; }
+.video-first:has(video) {
+  main > :not(.card), .facts, .details { display: none; }
+  /* The button and the scrollbar keep their room, so the top of the card does not move. */
+  #expand { visibility: hidden; }
+  main { scrollbar-gutter: stable; }
+  @media (width > 62rem) {
+    #views { position: relative; }
+    .card { anchor-name: --card; }
+    .on-stage > :is(video, .timeline) { position: absolute; left: 1.75rem; width: calc(100% - 23rem - 3.5rem); }
+    .on-stage > video { top: calc(anchor(--card bottom) + 1rem); bottom: 6.25rem; height: stretch; aspect-ratio: auto; background: none; }
+    .on-stage > .timeline { bottom: 1rem; margin: 0; }
+  }
 }
 
 @media (max-width: 72rem) {
@@ -393,8 +394,4 @@ li:has(.casts :nth-child(2)) > .time + .event small { display: block; margin: 0;
   .score { grid-column: 1 / -1; text-align: left; }
   .score .small { margin-left: 0; }
   main table { display: block; overflow-x: auto; }
-  .big-video:has(video) section { grid-template: auto auto auto auto minmax(0, 1fr) / minmax(0, 1fr); }
-  .big-video:has(video) video { grid-area: 2 / 1; }
-  .big-video:has(video) .now { grid-area: 3 / 1; }
-  .big-video:has(video) section > :last-child { grid-area: 5 / 1; }
 }
