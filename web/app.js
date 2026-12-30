@@ -24,6 +24,8 @@ let historyTop = 0
 let profile = null
 /** The open game, and the player in its card. Null player means me. Null while another view is open. */
 let shown = null
+/** Whether the card has large graphs and the texts of the runes, for all matches. Not saved, so the window always opens with the short card. */
+let isExpanded = false
 
 const keepTabs = next => {
   tabs = next
@@ -91,11 +93,18 @@ const showProfile = async () => {
   $('profile-view').replaceChildren(...createProfile(profile))
 }
 
-const renderMatch = () => $('match').replaceChildren(...createMatch(shown.game, shown.playerId, playerId => {
-  shown = { ...shown, playerId }
-  renderMatch()
-  $(`player-${playerId}`)?.focus({ preventScroll: true })
-  $('card').scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+const renderMatch = () => $('match').replaceChildren(...createMatch(shown.game, { selectedId: shown.playerId, isExpanded }, {
+  onSelect: playerId => {
+    shown = { ...shown, playerId }
+    renderMatch()
+    $(`player-${playerId}`)?.focus({ preventScroll: true })
+    $('card').scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  },
+  onExpand: () => {
+    isExpanded = !isExpanded
+    renderMatch()
+    $('expand').focus({ preventScroll: true })
+  },
 }))
 
 const showGame = async () => {

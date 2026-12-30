@@ -169,10 +169,10 @@ const createMarks = (bookmarks, durationMs, playhead) => {
   return [...ranges, playhead, ...markers]
 }
 
-const createPart = (recordId, { part, durationMs, bytes }, bookmarks, seconds, showNumber) => {
+const createPart = (recordId, { part, durationMs, bytes }, bookmarks, seconds, showNumber, isOnStage) => {
   // The position can be set before the video is loaded. It starts there then.
-  const video = element('video', { controls: true, preload: 'metadata', src: toVideoPath(recordId, { part, bytes }), currentTime: seconds })
-  const section = element('section', { id: `part-${part}` },
+  const video = element('video', { controls: true, preload: 'metadata', src: toVideoPath(recordId, { part, bytes }), currentTime: seconds, onplay: () => putOnStage(section) })
+  const section = element('section', { id: `part-${part}`, className: isOnStage ? 'on-stage' : '' },
     ...(showNumber ? [element('h2', {}, `Part ${part}`)] : []),
     video,
     element('div', { className: 'now' }),
@@ -182,11 +182,17 @@ const createPart = (recordId, { part, durationMs, bytes }, bookmarks, seconds, s
   return section
 }
 
-/** The size is kept on the page, not in the button, so it stays when the recording is drawn again. */
-const createSizeButton = () => {
-  const toText = () => document.body.classList.contains('big-video') ? 'Make smaller' : 'Make bigger'
-  const button = element('button', { type: 'button', className: 'small size', onclick: () => {
-    document.body.classList.toggle('big-video')
+/** The video that plays takes the large place, see style.css. A game has several videos when the recorder was started again during it. */
+const putOnStage = section => document.querySelectorAll('#recording > section').forEach(one => one.classList.toggle('on-stage', one === section))
+
+/**
+ * Lets the video and the numbers of the match change places. Only the style changes, because a video that is moved on the page stops.
+ * The choice is kept on the page, not in the button, so it stays when the recording is drawn again.
+ */
+const createSwitch = () => {
+  const toText = () => document.body.classList.contains('video-first') ? 'Switch to overview' : 'Switch to video'
+  const button = element('button', { type: 'button', className: 'small switch', onclick: () => {
+    document.body.classList.toggle('video-first')
     button.textContent = toText()
     // The list has another height now.
     document.querySelectorAll('#recording .bookmarks').forEach(list => {
@@ -231,5 +237,5 @@ export const readSeconds = () => Object.fromEntries([...document.querySelectorAl
 
 /** Everything about the recording of a game: video, timeline and events for each part. `seconds` is where each part stands. */
 export const createRecording = ({ row, parts, bookmarks }, seconds = {}) => parts.length > 0
-  ? [createSizeButton(), ...parts.map(part => createPart(row.recordId, part, ofPart(bookmarks, part), seconds[part.part] ?? 0, parts.length > 1))]
+  ? [createSwitch(), ...parts.map((part, i) => createPart(row.recordId, part, ofPart(bookmarks, part), seconds[part.part] ?? 0, parts.length > 1, i === 0))]
   : [element('p', { className: 'quiet' }, row.recordId === null ? 'This match was not recorded.' : 'The video of this game was deleted to make room.')]

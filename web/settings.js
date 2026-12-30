@@ -5,7 +5,7 @@ import { $, fetchJson } from './elements.js'
 const toGb = bytes => `${Math.round(bytes / 1e9).toLocaleString()} GB`
 const toVideos = count => `${count} ${count === 1 ? 'video' : 'videos'}`
 const toUsage = ({ videos, usedBytes, freeBytes }) =>
-  `${toVideos(videos)} now, ${toGb(usedBytes)}. ${freeBytes === null ? 'The drive of this folder is not available.' : `${toGb(freeBytes)} are free on the drive of this folder.`}`
+  `${toVideos(videos)} now, ${toGb(usedBytes)}. ${freeBytes === null ? 'The drive of the folder is not available.' : `${toGb(freeBytes)} are free on the drive.`}`
 /** The next game needs room too, so it can cost one more video. */
 const toQuestion = ({ videos, bytes }) =>
   `Your videos use more than this maximum. After the next game, at least ${toVideos(videos)} (${toGb(bytes)}) will be deleted for good, oldest first. Kept videos stay. Save anyway?`
