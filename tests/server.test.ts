@@ -188,6 +188,14 @@ test('a match without a recording opens with all players, timeline and pictures'
   for (const bad of ['/assets/item/1.png', '/assets/items/3340.png', '/assets/item/..%2fitems.json', '/api/games/5001']) assert.equal((await ask(bad)).status, 404, bad)
 })
 
+test('a game shows its champion select, also before there is a match', async t => {
+  const { store, json } = await setUp(t)
+  await store.saveDraft({ gameId: 1, turns: [{ type: 'ban', championId: 0, isMyTeam: true, isMe: false }, { type: 'pick', championId: 163, isMyTeam: false, isMe: false }] })
+  const game = await json(`/api/games/${id}`)
+  assert.equal(game.match, null)
+  assert.deepEqual(game.draft.map((turn: any) => [turn.type, turn.champion]), [['ban', null], ['pick', { id: 163, name: 'Champion 163' }]])
+})
+
 test('the page always fits the running recorder, also when its files change on disk', async t => {
   const webDir = join(await temporaryFolder(t), 'web')
   await cp(new URL('../web', import.meta.url), webDir, { recursive: true })

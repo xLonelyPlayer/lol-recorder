@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { calculateBookmarks, partLength } from './calc/bookmarks.ts'
 import { cutLength, withCutTimes } from './calc/clips.ts'
+import { describeDraft } from './calc/draft.ts'
 import { describeFights, type Fight } from './calc/fights.ts'
 import { championsByPlayer, type Names, type StoredMatch } from './calc/history.ts'
 import { describeMatch, iconKinds } from './calc/match.ts'
@@ -101,11 +102,15 @@ export const createPageServer = ({ store, storage, settings, allObjectives, stat
     const record = records.find(known => known.id === row.recordId)
     const stored = row.gameId === null ? undefined : matches.find(({ match }) => (match as { readonly gameId?: unknown }).gameId === row.gameId)
     const match = stored ? describeMatch(stored, await store.readTimeline(row.gameId!), names, await readThings(store)) : null
+    // The recording knows the game ID before there is a match.
+    const gameId = row.gameId ?? record?.gameId ?? null
+    const draft = describeDraft(gameId === null ? null : await store.readDraft(gameId), stored, names)
     const fights = match ? describeFights(await store.readDamage(row.gameId!), match.teams.map(team => team.players)) : []
     return {
       row,
       ...(record ? await describeRecording(record, matches, names, fights) : { finished: true, parts: [], bookmarks: [] }),
       match,
+      draft,
     }
   }
 

@@ -20,7 +20,7 @@ const setUp = async (t: TestContext, changes: Partial<Settings> = {}) => {
   const dataDir = await temporaryFolder(t)
   const settings: Settings = { ...defaults, dataDir, recordingsDirs: [join(dataDir, 'games')], obsDir: '', obsPassword: '', ...changes }
   const store = createStore(dataDir, () => world.folders)
-  const world = { folders: settings.recordingsDirs, limitBytes: settings.cleanupLimitBytes, onlyEvents: settings.onlyEvents, now: start, answer: { answers: false, body: null as unknown }, gameId: 42 as number | null, obs: 'down' as ObsStatus['state'], obsBroken: false, startPartFails: 0, finishPartFails: 0, driveMissing: false, saveFails: false, partStartedAt: 0, brightness: 90, started: [] as number[], freeBytes: 500e9 }
+  const world = { folders: settings.recordingsDirs, limitBytes: settings.cleanupLimitBytes, onlyEvents: settings.onlyEvents, now: start, answer: { answers: false, body: null as unknown }, gameId: 42 as number | null, obs: 'down' as ObsStatus['state'], obsBroken: false, startPartFails: 0, finishPartFails: 0, driveMissing: false, saveFails: false, champSelect: null as unknown, partStartedAt: 0, brightness: 90, started: [] as number[], freeBytes: 500e9 }
   const obs: Obs = {
     start: async () => { if (!world.obsBroken && world.obs === 'down') world.obs = 'ready' },
     stop: async () => { world.obs = 'down' },
@@ -33,7 +33,7 @@ const setUp = async (t: TestContext, changes: Partial<Settings> = {}) => {
     picture: async () => picture(world.brightness),
   }
   const create = () => createRecorder({
-    game: { read: async () => world.answer }, client: { isUp: async () => true, gameId: async () => world.gameId, get: async () => null, getFile: async () => null },
+    game: { read: async () => world.answer }, client: { isUp: async () => true, gameId: async () => world.gameId, get: async path => path === '/lol-champ-select/v1/session' ? world.champSelect : null, getFile: async () => null },
     obs, store: { ...store, updateRecord: async (id, change) => { if (world.saveFails) throw new Error('ENOSPC: disk full'); return store.updateRecord(id, change) }, freeBytes: async () => { if (world.driveMissing) throw new Error('ENOENT: no such drive'); return world.freeBytes } }, settings, cleanupLimitBytes: () => world.limitBytes, onlyEvents: () => world.onlyEvents, now: () => world.now,
   })
   const app = { recorder: create() }
@@ -73,6 +73,23 @@ test('a whole ranked game becomes one record with every bookmark', async t => {
   assert.deepEqual(Object.fromEntries(Object.entries(kinds).map(([kind, tags]) => [kind, tags!.length])),
     { kill: 8, death: 3, assist: 6, dragon: 4, turret: 6, inhibitor: 3 })
   assert.deepEqual((await readdir(store.folder(record.id))).toSorted(), ['game.json', 'hud.jpg'])
+})
+
+test('champion select is saved with the ID of its game, also when that game starts right after the last pick', async t => {
+  const { store, world, app, play, tick } = await setUp(t)
+  const session = JSON.parse(await readFile(new URL('./fixtures/champion-select.json', import.meta.url), 'utf8'))
+  await tick()
+  await tick()
+  assert.equal(await store.readDraft(5000), null)
+  world.champSelect = { ...session, actions: session.actions.slice(0, 1) }
+  await tick()
+  assert.equal((await store.readDraft(5000))?.turns.length, 10)
+  world.champSelect = session
+  await tick()
+  world.champSelect = null
+  await play(short.slice(0, 30))
+  assert.equal((await store.readDraft(5000))?.turns.length, 20)
+  assert.deepEqual(app.recorder.status().warnings, [])
 })
 
 test('OBS crashes for 5 polls: the game continues as part 2', async t => {

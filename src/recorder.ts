@@ -1,6 +1,7 @@
 import { calculateBookmarks } from './calc/bookmarks.ts'
 import { idsToKeep, videosToDelete } from './calc/cleanup.ts'
 import { cutLength } from './calc/clips.ts'
+import { parseDraft, type Draft } from './calc/draft.ts'
 import { averageColor } from './calc/picture.ts'
 import { lastPart, newRecord, videoName, withNextPart, withProgress } from './calc/record.ts'
 import { nextSession, recordToAdopt, recordToContinue, type Command, type SessionState } from './calc/session.ts'
@@ -32,7 +33,7 @@ export type Recorder = {
   stop(): Promise<void>
 }
 
-type Problem = 'tick' | 'command' | 'lowDisk' | 'blackPicture' | 'unknownAnswer' | 'cleanup' | 'cut'
+type Problem = 'tick' | 'draft' | 'command' | 'lowDisk' | 'blackPicture' | 'unknownAnswer' | 'cleanup' | 'cut'
 type Seen = { readonly now: number; readonly body: unknown; readonly gameAnswers: boolean; readonly recordable: boolean; readonly snapshot: Snapshot | null; readonly videoMs: number | null }
 
 const saveEveryMs = 30000
@@ -48,6 +49,7 @@ export const createRecorder = ({ game, client, obs, store, settings, cleanupLimi
   let state: SessionState = { phase: 'idle' }
   let current: GameRecord | null = null
   let progress = freshProgress(0)
+  let savedDraft = ''
   const problems = new Map<Problem, string>()
 
   // A log that cannot be written must not stop a recording.
@@ -76,6 +78,14 @@ export const createRecorder = ({ game, client, obs, store, settings, cleanupLimi
     const saved = await store.updateRecord(record.id, stored => ({ ...record, starred: stored.starred }))
     progress = { ...progress, savedAt: now() }
     return saved
+  }
+
+  /** Saved after each ban and pick, because the client forgets them when the game starts. */
+  const saveDraft = async (draft: Draft | null): Promise<void> => {
+    const text = JSON.stringify(draft)
+    if (!draft || text === savedDraft) return
+    await store.saveDraft(draft)
+    savedDraft = text
   }
 
   const beginPart = async ({ recordable, snapshot }: Seen): Promise<void> => {
@@ -204,9 +214,11 @@ export const createRecorder = ({ game, client, obs, store, settings, cleanupLimi
 
   const tick = (): Promise<void> => attempt('tick', async () => {
     // Game and video position are read together, because each pair becomes one clock sample.
-    const [answer, obsStatus, clientUp, freeBytes] = await Promise.all([
+    const [answer, obsStatus, clientUp, freeBytes, champSelect] = await Promise.all([
       game.read(), obs.status(), client.isUp(), state.phase === 'clientOpen' ? store.freeBytes() : Infinity,
+      state.phase === 'clientOpen' ? client.get('/lol-champ-select/v1/session') : null,
     ])
+    await attempt('draft', () => saveDraft(parseDraft(champSelect)))
     const snapshot = parseSnapshot(answer.body)
     const recordable = answer.answers && !isForeignGame(answer.body)
     const seen: Seen = { now: now(), body: answer.body, gameAnswers: answer.answers, recordable, snapshot, videoMs: obsStatus.state === 'recording' ? obsStatus.videoMs : null }

@@ -108,10 +108,12 @@ test('icons of all champions, known items and known spells, each once', () => {
   const icons = iconsOf([stored, stored], [163, 9999], things)
   const files = icons.map(icon => `${icon.kind}-${icon.id}`)
   assert.equal(new Set(files).size, files.length)
-  assert.equal(icons.filter(icon => icon.kind === 'champion').length, new Set([9999, ...detail.participants.map((p: any) => p.championId)]).size)
+  assert.equal(icons.filter(icon => icon.kind === 'champion').length, new Set([9999, ...detail.participants.map((p: any) => p.championId), ...detail.teams.flatMap((team: any) => team.bans.map((ban: any) => ban.championId))]).size)
   assert.deepEqual(icons.find(icon => icon.kind === 'item' && icon.id === 3340), { kind: 'item', id: 3340, path: '/items/ward.png' })
   assert.deepEqual(icons.filter(icon => icon.kind === 'spell'), [{ kind: 'spell', id: 4, path: '/spells/flash.png' }])
   assert.ok(!files.includes('item-3364'))
+  const withoutBan = { puuid: 'puuid-0', match: { ...detail, teams: [{ teamId: 100, bans: [{ championId: -1 }] }] } }
+  assert.ok(iconsOf([withoutBan], [], things).every(icon => icon.id > 0))
 })
 
 test('runes have their values with the texts of League', () => {
