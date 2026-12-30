@@ -1,5 +1,5 @@
-import { $, createPicture, element, fetchJson, toClock, toDate } from './elements.js'
-import { createMatch, resultTexts } from './match.js'
+import { $, createPicture, element, fetchJson, resultTexts, toClock, toDate } from './elements.js'
+import { createMatch } from './match.js'
 import { gamesBetween, groupGames, rangeOf, toHours, toTotals } from './periods.js'
 import { openSettings } from './settings.js'
 import { createRecording, moveVideo, showCasts, updateMarks } from './video.js'

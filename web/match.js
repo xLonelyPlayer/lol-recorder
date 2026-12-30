@@ -1,9 +1,7 @@
-import { createPicture, element, toClock, toDate, toPercent } from './elements.js'
+import { createPicture, element, resultTexts, toClock, toDate, toPercent } from './elements.js'
 import { createIcon, tooltip, withTooltip } from './tooltip.js'
 
 // --- Calculations ---
-
-export const resultTexts = { win: 'Win', loss: 'Loss', remake: 'Remake', unknown: 'No result' }
 
 const toCount = value => Math.round(value).toLocaleString()
 const toRate = value => value.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })

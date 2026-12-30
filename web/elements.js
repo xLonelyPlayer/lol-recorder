@@ -16,6 +16,8 @@ export const fetchJson = async (path, options) => {
   return response.json()
 }
 
+export const resultTexts = { win: 'Win', loss: 'Loss', remake: 'Remake', unknown: 'No result' }
+
 const twoDigits = number => String(number).padStart(2, '0')
 export const toClock = ms => `${Math.floor(ms / 60000)}:${twoDigits(Math.floor(ms / 1000) % 60)}`
 export const toDate = ms => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
