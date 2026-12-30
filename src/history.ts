@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { isRiotTimeline } from './calc/fights.ts'
 import { gameIdsOf, isReadable, listRows, newMatchIds, parseNames, riotMatchesOf, type Names, type Row } from './calc/history.ts'
 import { hasFrames, iconsOf, parseThings, type Icon, type Things } from './calc/match.ts'
-import { picturesOf, skinPathOf } from './calc/profile.ts'
+import { picturesOf, skinPathOf, type SavedProfile } from './calc/profile.ts'
 import type { Client } from './io/client.ts'
 import type { Riot } from './io/riot.ts'
 import type { Store } from './io/store.ts'
@@ -75,14 +75,15 @@ export const createHistory = ({ client, riot, store, wait = sleep, now = Date.no
     hasNames = saved.every(Boolean)
   }
 
-  /** Rank and level change with each game, so they are asked for each time. When an answer is missing, the earlier profile stays. */
-  const fetchProfile = async (): Promise<void> => {
+  /** Rank and level change with each game, so they are asked for each time. Null when an answer is missing. */
+  const fetchProfile = async (): Promise<SavedProfile | null> => {
     const [summoner, look, ranked, mastery] = await Promise.all([
       '/lol-summoner/v1/current-summoner', '/lol-summoner/v1/current-summoner/summoner-profile', '/lol-ranked/v1/current-ranked-stats', '/lol-champion-mastery/v1/local-player/champion-mastery',
     ].map(path => client.get(path, serverAnswerMs)))
-    if (!summoner || !look || !ranked || !mastery) return
-    const profile = { savedAt: now(), summoner, look, ranked, mastery }
-    await store.saveProfile(profile)
+    return summoner && look && ranked && mastery ? { savedAt: now(), summoner, look, ranked, mastery } : null
+  }
+
+  const fetchProfilePictures = async (profile: SavedProfile): Promise<void> => {
     const { iconId, backgroundId } = picturesOf(profile)
     const icon = profilePictureFile('profile-icon', iconId)
     if (!await store.readAsset(icon)) await saveFromClient(`/lol-game-data/assets/v1/profile-icons/${iconId}.jpg`, icon)
@@ -94,8 +95,7 @@ export const createHistory = ({ client, riot, store, wait = sleep, now = Date.no
     if (path) await saveFromClient(path, background)
   }
 
-  const fetchIcons = async (): Promise<void> => {
-    const profile = await store.readProfile()
+  const fetchIcons = async (profile: SavedProfile | null): Promise<void> => {
     const championIds = [...(await readRows(store)).map(row => row.championId).filter(id => id !== null), ...profile ? picturesOf(profile).championIds : []]
     for (const { kind, id, path } of iconsOf(await store.readMatches(), championIds, await readThings(store))) {
       if (!await store.readAsset(iconFile(kind, id))) await saveFromClient(path, iconFile(kind, id))
@@ -171,8 +171,13 @@ export const createHistory = ({ client, riot, store, wait = sleep, now = Date.no
         hasAnswer = await fetchMatches()
         if (hasAnswer) {
           await fetchNames()
-          await fetchProfile()
-          await fetchIcons()
+          const profile = await fetchProfile()
+          await fetchIcons(profile)
+          // Saved after its pictures, because the page does not ask again for one that was missing. Without a new profile the earlier one stays.
+          if (profile) {
+            await fetchProfilePictures(profile)
+            await store.saveProfile(profile)
+          }
           await fetchTimelines(() => thisRun === latestRun)
           await fetchDamage(() => thisRun === latestRun)
           gap = expectedGameId === null ? null : await findGap(expectedGameId)

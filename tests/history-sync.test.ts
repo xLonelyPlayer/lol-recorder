@@ -302,6 +302,21 @@ test('saves the profile with its pictures, each one once', async t => {
   assert.deepEqual(world.asked.slice(before).filter(path => path.includes('game-data')), [])
 })
 
+test('all pictures are there before the profile that shows them', async t => {
+  const { store, world, history } = await setUp(t)
+  world.profile = profileAnswers
+  const { saveProfile } = store
+  const missing: string[] = []
+  // The page can ask as soon as the profile is saved, and does not ask again for a picture that it did not get.
+  store.saveProfile = async profile => {
+    for (const name of ['profile-icon-505.jpg', 'profile-background-254048.jpg', ...[163, 9999, 432, 9, 2].map(id => `champion-${id}.png`)]) if (!await store.readAsset(name)) missing.push(name)
+    return saveProfile(profile)
+  }
+  await history.sync()
+  assert.ok(await store.readProfile())
+  assert.deepEqual(missing, [])
+})
+
 test('keeps the earlier profile when an answer is missing', async t => {
   for (const missing of ['/lol-summoner/v1/current-summoner/summoner-profile', '/lol-ranked/v1/current-ranked-stats', '/lol-champion-mastery/v1/local-player/champion-mastery']) {
     const { store, world, history } = await setUp(t)
