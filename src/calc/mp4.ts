@@ -59,13 +59,14 @@ export const needBox = (bytes: Buffer, ...path: readonly string[]): Buffer => {
   return body
 }
 
-const u32 = (...values: readonly number[]): Buffer => {
+/** Takes one list, because a long game has more pictures than a function can have arguments. */
+const u32 = (values: readonly number[]): Buffer => {
   const bytes = Buffer.alloc(values.length * 4)
   values.forEach((value, index) => bytes.writeUInt32BE(value, index * 4))
   return bytes
 }
 const toBox = (type: string, ...parts: readonly Buffer[]): Buffer =>
-  Buffer.concat([u32(8 + parts.reduce((sum, part) => sum + part.length, 0)), Buffer.from(type, 'latin1'), ...parts])
+  Buffer.concat([u32([8 + parts.reduce((sum, part) => sum + part.length, 0)]), Buffer.from(type, 'latin1'), ...parts])
 
 /** Header of a box that may be longer than 4 GB. */
 export const longHeader = (type: string, bytes: number): Buffer => {
@@ -159,7 +160,7 @@ const toRuns = (values: readonly number[]): readonly (readonly [count: number, v
   return runs
 }
 const toTable = (type: string, rows: readonly (readonly number[])[], version = 0): Buffer =>
-  toBox(type, u32(version * 2 ** 24, rows.length, ...rows.flat()))
+  toBox(type, u32([version * 2 ** 24, rows.length, ...rows.flat()]))
 
 const toSampleTable = (old: Buffer, chunks: readonly Chunk[]): Buffer => {
   const samples = chunks.flatMap(chunk => chunk.samples)
@@ -171,7 +172,7 @@ const toSampleTable = (old: Buffer, chunks: readonly Chunk[]): Buffer => {
     ...(findBox(old, 'stss') || samples.some(sample => !sample.isKey) ? [toTable('stss', samples.flatMap((sample, index) => sample.isKey ? [[index + 1]] : []))] : []),
     ...(shiftBox || samples.some(sample => sample.shift !== 0) ? [toTable('ctts', toRuns(samples.map(sample => sample.shift >>> 0)), shiftBox?.[0] ?? 1)] : []),
     toTable('stsc', newSizes),
-    toBox('stsz', u32(0, 0, samples.length, ...samples.map(sample => sample.size))),
+    toBox('stsz', u32([0, 0, samples.length, ...samples.map(sample => sample.size)])),
     toTable('co64', chunks.map(({ offset }) => [Math.floor(offset / 2 ** 32), offset % 2 ** 32])))
 }
 
