@@ -31,7 +31,9 @@ main > .quiet { margin-bottom: 1.25rem; }
 body { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); height: 100vh; }
 /* Its row is named, because the notices above it are not there most of the time. */
 #views { grid-row: 3; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-#views[data-view="match"] { grid-template-columns: minmax(0, 1fr) 23rem; }
+/* The column with the events takes the room beside a video of full height. Above and below that video are 17rem, on its sides 3.5rem. */
+#views { --events: clamp(23rem, 100vw - 3.5rem - (100vh - 17rem) * 16 / 9, 34rem); }
+#views[data-view="match"] { grid-template-columns: minmax(0, 1fr) var(--events); }
 /* Riot asks for this notice where players see it, so the first tab always shows it. Other views need the room. */
 #legal { grid-row: 4; padding: .5rem 1.75rem; border-top: 1px solid var(--line); font-size: .8125rem; }
 body:not(:has(#views[data-view="profile"])) #legal { display: none; }
@@ -319,11 +321,14 @@ video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 [data-kind="death"] { color: var(--bad); }
 [data-kind="notAssisted"] { color: var(--quiet); }
 
-/* The time stands beside the first event of its group. An open event uses the whole width. */
+/* The time stands beside the first line of its group: my damage, or the first event when there is none. An open event uses the whole width. */
 .bookmarks li { position: relative; padding-block: .3rem; }
 .bookmarks li + li { border-top: 1px solid var(--raised); }
 .time { position: absolute; left: 0; width: 3.5rem; padding: .1rem .5rem; border-radius: .25rem; font-size: .9375rem; color: var(--quiet); font-variant-numeric: tabular-nums; }
 .time:hover { color: var(--text); background: var(--raised); }
+/* As far in as the names of the events. */
+.totals { display: flex; gap: .9rem; padding: .1rem .5rem .1rem calc(3.75rem + 1.06em); font-size: .9375rem; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.totals strong { font-weight: 600; color: var(--text); }
 .event, .fight > summary { width: 100%; padding: .1rem .5rem .1rem 3.75rem; border-radius: .25rem; font-size: .9375rem; }
 /* As far in as the text behind the triangle of an event that opens. */
 .event { display: block; padding-left: calc(3.75rem + 1.06em); }
@@ -376,7 +381,7 @@ li:has(.casts :nth-child(2)) > .time + .event small { display: block; margin: 0;
   @media (width > 62rem) {
     #views { position: relative; }
     .card { anchor-name: --card; }
-    .on-stage > :is(video, .timeline) { position: absolute; left: 1.75rem; width: calc(100% - 23rem - 3.5rem); }
+    .on-stage > :is(video, .timeline) { position: absolute; left: 1.75rem; width: calc(100% - var(--events) - 3.5rem); }
     .on-stage > video { top: calc(anchor(--card bottom) + 1rem); bottom: 6.25rem; height: stretch; aspect-ratio: auto; background: none; }
     .on-stage > .timeline { bottom: 1rem; margin: 0; }
   }

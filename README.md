@@ -4,7 +4,7 @@ Records every League of Legends game on this PC and marks your fights in the vid
 
 - Starts OBS when the League client opens, records each game from start to end, and closes OBS after the client closes.
 - Marks your kills, deaths and assists, and the epic monsters, turrets and inhibitors that you destroyed or assisted on. A setting shows all objectives, with the others marked as not assisted.
-- Shows the damage behind each kill, death and assist: who hurt the player that died, with which spell, and what that player dealt back. It says which fights were one against one. This needs a [Riot API key](#damage-in-fights).
+- Shows the damage behind each kill, death and assist: who hurt the player that died, with which spell, and what that player dealt back. Each fight in the list starts with the damage you dealt and took in it. It says which fights were one against one. This needs a [Riot API key](#damage-in-fights).
 - Plays the event that you click, from 15 seconds before it to 8 seconds after it. When other events follow closely, it plays until the last one. The time beside a group plays the whole group.
 - Follows the video: the event that plays is highlighted in the list and on the timeline, and a card shows its damage and your spells. Between two events the card shows the next one. Click it to play that event.
 - Moves the video 5 seconds with the left and right arrow keys, and one frame with `Ctrl` and an arrow key.
@@ -83,6 +83,7 @@ The local APIs do not say who did which damage. Riot's web API does, but only wi
 After each match the recorder asks Riot for that match, and for earlier ones that are still missing. It sends only the key and the match ID. When the key stops working, the window says so.
 
 - Riot counts only the fight that led to a death. Damage between two players who lived is not in it, and a fight without a death has none.
+- When you and an opponent both die, both deaths have the damage between you. The total of a fight counts it once, with the larger of the two numbers.
 - "Other" is damage that Riot sends without the name of a spell, for example from items.
 - Riot does not share every mode. ARAM: Mayhem is refused.
 - Works for accounts on servers in the Americas.

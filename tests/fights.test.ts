@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { describeFights, findFight, isRiotTimeline, type FightPlayer } from '../src/calc/fights.ts'
-import { toSides, toUsedSpells } from '../web/fights.js'
+import { toMyTotals, toSides, toUsedSpells } from '../web/fights.js'
 
 const player = (id: number, champion: string, isMe = false): FightPlayer => ({ id, championId: id * 10, champion, name: `Player${id}`, isMe })
 /** Team one is 1 and 2, team two is 6 and 7. I am 1. */
@@ -133,3 +133,23 @@ test('R, Ignite and Smite are pointed out once each, other spells are not', () =
   assert.deepEqual(toUsedSpells([group('Q', 'Ignite', 'Attacks'), group('R', 'Ignite')]).map(({ name }) => name), ['R', 'Ignite'])
   assert.deepEqual(toUsedSpells([group('Q', 'Burn', 'Other')]), [])
 })
+
+/** I am 1 and Zed is 6. In his death `mine` is my damage to him, in my death it is what Riot counted there. */
+const zedDies = (mine: number, his: number) => kill({ victimDamageReceived: [hit(1, 'taliyahq', 0, { magicDamage: mine }), hit(2, 'namiw', 1, { magicDamage: 90 })], victimDamageDealt: [hit(1, 'zedq', 0, { physicalDamage: his }), hit(2, 'zedq', 0, { physicalDamage: 40 })] })
+const iDie = (...[received, dealt]: readonly (readonly object[])[]) => kill({ killerId: 6, victimId: 1, victimDamageReceived: received, victimDamageDealt: dealt })
+const totalsOf = (...kills: object[]) => toMyTotals(describeFights(timeline(...kills), teams))
+
+test('the totals of a group are my damage only, over all of its deaths', () => {
+  const luxDies = kill({ victimId: 7, victimDamageReceived: [hit(1, 'taliyahe', 2, { magicDamage: 200 })], victimDamageDealt: [] })
+  assert.deepEqual(totalsOf(zedDies(300, 120), luxDies), { dealt: 500, taken: 120 })
+})
+
+test('damage that two deaths both have counts once, the larger one', () => {
+  const myDeath = iDie([hit(6, 'zedq', 0, { physicalDamage: 150 }), hit(7, 'luxq', 0, { magicDamage: 70 })], [hit(6, 'taliyahq', 0, { magicDamage: 250 }), hit(7, 'taliyahq', 0, { magicDamage: 30 })])
+  assert.deepEqual(totalsOf(zedDies(300, 120), myDeath), { dealt: 330, taken: 220 })
+})
+
+test('turrets and minions that hurt me count as damage taken', () =>
+  assert.deepEqual(totalsOf(iDie([hit(6, 'zedq', 0, { physicalDamage: 150 }), hit(0, '', 0, { physicalDamage: 500 }, { type: 'TOWER' })], [])), { dealt: 0, taken: 650 }))
+
+test('a group without damage from Riot has no totals', () => assert.equal(toMyTotals([]), null))

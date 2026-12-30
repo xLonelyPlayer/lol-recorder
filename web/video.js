@@ -1,6 +1,6 @@
 import { readCasts } from './casts.js'
 import { $, createUsedSpell, element, toClock, toPercent } from './elements.js'
-import { createDamageSummary, createFight } from './fights.js'
+import { createDamageSummary, createFight, createTotals, toMyTotals } from './fights.js'
 
 // --- Calculations ---
 
@@ -85,13 +85,19 @@ const createEvent = (tag, { endMs }) => {
   return line
 }
 
+const createGroup = bookmark => {
+  const totals = toMyTotals(bookmark.tags.flatMap(({ fight }) => fight ?? []))
+  return element('li', {},
+    element('button', { type: 'button', className: 'time', title: 'Play all of these events', onclick: playMoment(bookmark.startMs, bookmark.endMs) }, toClock(bookmark.startMs)),
+    ...(totals ? [createTotals(totals)] : []),
+    ...bookmark.tags.map(tag => createEvent(tag, bookmark)))
+}
+
 const createList = bookmarks => bookmarks.length === 0
   ? element('p', { className: 'quiet' }, 'No events in this video.')
-  : element('ol', { className: 'bookmarks' }, ...bookmarks.map(bookmark => element('li', {},
-    element('button', { type: 'button', className: 'time', title: 'Play all of these events', onclick: playMoment(bookmark.startMs, bookmark.endMs) }, toClock(bookmark.startMs)),
-    ...bookmark.tags.map(tag => createEvent(tag, bookmark)))))
+  : element('ol', { className: 'bookmarks' }, ...bookmarks.map(createGroup))
 
-/** My spells in one group of events, beside its first line. A click plays the cast and the rest of the group. */
+/** My spells in one group of events, at the end of its first line. A click plays the cast and the rest of the group. */
 const createCasts = (casts, spells, { endMs }) => element('div', { className: 'casts' }, ...casts.map(({ slot, atMs }) => {
   const spell = { D: spells[0], F: spells[1] }[slot] ?? { id: null, name: slot }
   const text = `You used ${spell.name} at ${toClock(atMs)}`
