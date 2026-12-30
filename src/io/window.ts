@@ -3,11 +3,12 @@ import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const projectDir = join(import.meta.dirname, '..', '..')
-const electron = join(projectDir, 'node_modules', 'electron', 'dist', 'electron.exe')
+/** In a release the recorder runs inside Electron already, and the same exe shows the window. */
+const electron = process.versions.electron ? process.execPath : join(projectDir, 'node_modules', 'electron', 'dist', 'electron.exe')
 
-/** Starts a program that stays when the recorder ends. */
+/** Starts a program that stays when the recorder ends. The variable makes Electron run as Node, which is right for the recorder of a release but not for its window. */
 const start = (program: string, args: readonly string[]): Promise<void> => new Promise((resolve, reject) => {
-  const child = spawn(program, args, { detached: true, stdio: 'ignore' })
+  const child = spawn(program, args, { detached: true, stdio: 'ignore', env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined } })
   child.once('error', reject)
   child.once('spawn', () => { child.unref(); resolve() })
 })

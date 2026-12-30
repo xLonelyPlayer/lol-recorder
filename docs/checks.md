@@ -117,3 +117,11 @@ Still open: OBS closing 30 s after the League client, and the start with Windows
 - A second start brings the minimized window back: 9 of 10 times. The first try left it minimized after 2 seconds, and that did not happen again.
 - `app.setPath('userData')` refuses a relative folder with a message that nobody sees, so the recorder passes the whole path.
 - Without `electron.exe` the Edge window opens, and the log says why.
+
+**Release as an exe (December 30)**
+
+- `electron.exe` under the name `LoL recorder.exe`, unchanged, runs with Smart App Control on, also when all its files are marked as downloaded from the internet. Started from a script, so what Windows shows after a double click in Explorer is not known yet.
+- Electron 45.8.3 has Node 24.24.0 inside. All tests pass with it, the League client answers it, and Riot's web API too.
+- The recorder in `src/capture` records a test window from there, with `start.ps1` marked as downloaded. No real game yet.
+- The page answers 2.7 seconds after the start, and the window is there after 3.1 seconds. A second start ends by itself and leaves one recorder.
+- The zip has 159 MB.

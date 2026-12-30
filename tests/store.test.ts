@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { releaseDefaults } from '../src/calc/settings.ts'
 import { createStore, loadSettings } from '../src/io/store.ts'
 import { emptyRecord, temporaryFolder } from './helpers.ts'
 
@@ -78,6 +79,23 @@ test('loadSettings creates a password once and fills in defaults', async t => {
   assert.deepEqual(changed.fight, { beforeMs: 20000, afterMs: 8000 })
   assert.equal(changed.pagePort, 4747)
   assert.equal(changed.riotApiKey, '')
+})
+
+test('a mistake in config.json is an error that names the file', async t => {
+  const folder = await temporaryFolder(t)
+  await writeFile(join(folder, 'config.json'), '{ "pagePort": 4799, ')
+  await assert.rejects(loadSettings(folder), error => (error as Error).message.startsWith(`${join(folder, 'config.json')} is not valid JSON: `))
+})
+
+test('a release keeps settings and videos outside the program, and config.json still wins', async t => {
+  const folder = await temporaryFolder(t)
+  const release = releaseDefaults(folder, 'V:\\Videos\\LoL recorder')
+  const first = await loadSettings(folder, release)
+  assert.deepEqual([first.dataDir, first.recordingsDirs, first.recorder], [folder, ['V:\\Videos\\LoL recorder'], 'own'])
+  assert.equal((await loadSettings(folder, release)).obsPassword, first.obsPassword)
+  await writeFile(join(folder, 'config.json'), JSON.stringify({ obsPassword: 'kept', recorder: 'obs', recordingsDirs: ['D:\\LoL'] }))
+  const changed = await loadSettings(folder, release)
+  assert.deepEqual([changed.dataDir, changed.recordingsDirs, changed.recorder], [folder, ['D:\\LoL'], 'obs'])
 })
 
 test('log lines are appended with a time', async t => {

@@ -26,7 +26,19 @@ O gravador lê as duas APIs locais que a Riot oferece, a API do jogo ao vivo e a
 
 ## Instalação
 
-Precisa de Windows, Node 24 ou mais novo e uma placa de vídeo NVIDIA.
+Precisa de Windows e uma placa de vídeo NVIDIA.
+
+### Versão pronta
+
+Baixe o zip na [página de versões](https://github.com/xLonelyPlayer/lol-recorder/releases), extraia e inicie `LoL recorder.exe`. Node e OBS não são necessários, porque essa versão [grava sem o OBS](#gravação-sem-o-obs-em-teste). Coloque o League no modo sem bordas ou em janela, porque a tela cheia exclusiva resulta em uma imagem preta.
+
+- O programa não é assinado, então o Windows pode avisar no primeiro início. "Mais informações" e depois "Executar assim mesmo" o inicia. O Smart App Control pode bloqueá-lo, e o Windows não permite liberar um único programa.
+- As configurações e o histórico de partidas ficam em `%LOCALAPPDATA%\LoL recorder`, e as gravações novas vão para `LoL recorder` na sua pasta Vídeos.
+- Para atualizar, clique em "Stop recorder" (parar o gravador), feche a janela, apague a pasta antiga do programa e extraia a nova.
+
+### A partir do código
+
+Precisa também de Node 24 ou mais novo.
 
 1. Baixe `OBS-Studio-33.0.3-Windows-x64.zip` na [página de versões do OBS](https://github.com/obsproject/obs-studio/releases/tag/33.0.3) e extraia em `vendor/obs`, de modo que `vendor/obs/bin/64bit/obs64.exe` exista. Esse OBS é separado de qualquer outro OBS no PC. O gravador escreve as configurações dele antes de cada início.
 2. Coloque o League no modo sem bordas ou em janela. A tela cheia exclusiva resulta em uma imagem preta.
@@ -41,13 +53,13 @@ Precisa de Windows, Node 24 ou mais novo e uma placa de vídeo NVIDIA.
 
 ## Uso
 
-Abra "LoL recorder" no menu Iniciar. Isso inicia o gravador e abre a janela dele. Você pode fechar a janela: o gravador continua funcionando sem ela, e abrir o aplicativo de novo traz a janela de volta. "Stop recorder" (parar o gravador) na janela encerra o gravador e o OBS dele.
+Abra "LoL recorder" no menu Iniciar ou, com a versão pronta, `LoL recorder.exe`. Isso inicia o gravador e abre a janela dele. Você pode fechar a janela: o gravador continua funcionando sem ela, e abrir o aplicativo de novo traz a janela de volta. "Stop recorder" (parar o gravador) na janela encerra o gravador e o OBS dele.
 
 A janela é feita com o Electron. Ela mostra a página do gravador e nada mais. Se o Electron não estiver instalado ou não puder iniciar, o Microsoft Edge mostra a página em uma janela sem abas nem barra de endereço, e o log diz o motivo. O Edge guarda as próprias abas abertas e os próprios filtros.
 
 Clique em uma partida para abri-la em uma aba. O botão do meio do mouse, ou `Ctrl` e um clique, abre a partida sem sair da lista. O botão do meio também fecha uma aba.
 
-`npm start` executa o gravador em um terminal, e `Ctrl+C` o encerra.
+Com o código, `npm start` executa o gravador em um terminal, e `Ctrl+C` o encerra.
 
 Para iniciar o gravador a cada entrada no Windows, sem janela:
 
@@ -66,7 +78,7 @@ Os dois scripts desfazem o que fizeram com `-Remove`.
 - "Only events" (só os eventos) ainda grava a partida inteira, porque um trecho começa antes do evento. Depois da partida, ele copia os momentos marcados para um só vídeo, sem perda de qualidade, e apaga o vídeo inteiro. Um trecho pode começar até um segundo antes. O vídeo inteiro fica quando a partida não tem eventos, quando você a guarda antes do fim ou quando o corte falha. Uma mudança posterior em `fight` não traz de volta o que foi cortado.
 - "Objectives" (objetivos) mostra só os que você destruiu ou ajudou a destruir, como o League conta, ou todos os dos dois times. Isso muda só o que a página mostra, também nas partidas anteriores. "Only events" sempre guarda todos os objetivos no vídeo, então você ainda pode mostrá-los depois.
 
-Todo o resto fica em `config.json`, que o primeiro início cria. Adicione só o que você quer mudar e inicie o gravador de novo. Todas as configurações e os valores padrão estão em [src/data/defaults.ts](src/data/defaults.ts). Exemplo:
+Todo o resto fica em `config.json`, que o primeiro início cria ao lado do código ou, com a versão pronta, em `%LOCALAPPDATA%\LoL recorder`. Adicione só o que você quer mudar e inicie o gravador de novo. Todas as configurações e os valores padrão estão em [src/data/defaults.ts](src/data/defaults.ts). Exemplo:
 
 ```json
 {
@@ -104,11 +116,11 @@ Uma ultimate sua com tempo de recarga abaixo de cerca de 25 segundos não aparec
 
 ### Gravação sem o OBS (em teste)
 
-`"recorder": "own"` em `config.json` grava com o programa em `src/capture` em vez do OBS. É código-fonte em C# que o Windows PowerShell compila na memória a cada início, então não há nada para instalar e o Smart App Control não o bloqueia. Ele grava o interior da janela do jogo com o cursor do mouse e o som do jogo, em HEVC com qualidade constante. `video.quality` (1 a 100) define a qualidade, e o tamanho depende da imagem: 50, o padrão, precisou de 1,6 GB para 30 minutos em uma partida real, 59% do que o OBS precisou. Nesse caso, o OBS não é necessário.
+`"recorder": "own"` em `config.json` grava com o programa em `src/capture` em vez do OBS. É código-fonte em C# que o Windows PowerShell compila na memória a cada início, então não há nada para instalar e o Smart App Control não o bloqueia. Ele grava o interior da janela do jogo com o cursor do mouse e o som do jogo, em HEVC com qualidade constante. `video.quality` (1 a 100) define a qualidade, e o tamanho depende da imagem: 50, o padrão, precisou de 1,6 GB para 30 minutos em uma partida real, 59% do que o OBS precisou. Nesse caso, o OBS não é necessário. A versão pronta grava sempre assim, a não ser que `config.json` diga `"recorder": "obs"`.
 
 ## Arquivos
 
-`dataDir` é `E:\lol-recorder` por padrão. As gravações ficam na pasta `games` dele até você escolher outra nas configurações.
+`dataDir` é `E:\lol-recorder` por padrão. As gravações ficam na pasta `games` dele até você escolher outra nas configurações. Com a versão pronta, `dataDir` é `%LOCALAPPDATA%\LoL recorder`, e as gravações ficam em `LoL recorder` na sua pasta Vídeos.
 
 | Caminho | Conteúdo |
 |---|---|
@@ -122,10 +134,11 @@ Uma ultimate sua com tempo de recarga abaixo de cerca de 25 segundos não aparec
 | `app-window/` | Tamanho, posição, abas abertas e cache da janela do aplicativo |
 | `window/` | O mesmo para a janela do Edge |
 | `log.txt` | O que o gravador fez, e todos os problemas |
+| `output.txt` | Só na versão pronta: por que o gravador não iniciou ou parou |
 
 ## Desenvolvimento
 
-`npm test` executa os testes, e `npm run check` verifica os tipos. Não há etapa de build. O Electron é o único pacote usado em execução. A versão dele é fixa, porque o Smart App Control avalia cada versão nova outra vez. Ele executa `src/window/main.ts`, e o gravador em si continua sendo um programa Node. A lógica fica em `src/calc` como funções puras, e tudo o que toca o mundo externo fica em `src/io`.
+`npm test` executa os testes, e `npm run check` verifica os tipos. Não há etapa de build: `scripts\build-release.ps1` coloca o código ao lado de um Electron sem alterações e faz o zip da versão pronta. Uma tag como `v0.1.0`, igual à versão em `package.json`, faz o mesmo no GitHub e cria um rascunho da versão. O Electron é o único pacote usado em execução. A versão dele é fixa, porque o Smart App Control avalia cada versão nova outra vez. Ele executa `src/window/main.ts`, e o gravador em si continua sendo um programa Node. A lógica fica em `src/calc` como funções puras, e tudo o que toca o mundo externo fica em `src/io`.
 
 O texto em inglês deste README é a referência. Uma mudança nele também precisa ir para os textos em português e em espanhol.
 
@@ -163,7 +176,19 @@ El grabador lee las dos API locales que ofrece Riot, la API del juego en vivo y 
 
 ## Instalación
 
-Necesita Windows, Node 24 o más nuevo y una tarjeta gráfica NVIDIA.
+Necesita Windows y una tarjeta gráfica NVIDIA.
+
+### Versión lista
+
+Descarga el zip de la [página de versiones](https://github.com/xLonelyPlayer/lol-recorder/releases), extráelo e inicia `LoL recorder.exe`. No hacen falta Node ni OBS, porque esta versión [graba sin OBS](#grabación-sin-obs-en-prueba). Pon League en modo sin bordes o en ventana, porque la pantalla completa exclusiva da una imagen negra.
+
+- El programa no está firmado, así que Windows puede avisar en el primer inicio. "Más información" y luego "Ejecutar de todas formas" lo inicia. Smart App Control puede bloquearlo, y Windows no permite autorizar un solo programa.
+- La configuración y el historial de partidas están en `%LOCALAPPDATA%\LoL recorder`, y las grabaciones nuevas van a `LoL recorder` en tu carpeta Videos.
+- Para actualizar, haz clic en "Stop recorder" (detener el grabador), cierra la ventana, borra la carpeta anterior del programa y extrae la nueva.
+
+### Desde el código
+
+Necesita también Node 24 o más nuevo.
 
 1. Descarga `OBS-Studio-33.0.3-Windows-x64.zip` de la [página de versiones de OBS](https://github.com/obsproject/obs-studio/releases/tag/33.0.3) y extráelo en `vendor/obs`, de modo que exista `vendor/obs/bin/64bit/obs64.exe`. Este OBS es independiente de cualquier otro OBS en la PC. El grabador escribe su configuración antes de cada inicio.
 2. Pon League en modo sin bordes o en ventana. La pantalla completa exclusiva da una imagen negra.
@@ -178,13 +203,13 @@ Necesita Windows, Node 24 o más nuevo y una tarjeta gráfica NVIDIA.
 
 ## Uso
 
-Abre "LoL recorder" desde el menú Inicio. Esto inicia el grabador y abre su ventana. Puedes cerrar la ventana: el grabador sigue funcionando sin ella, y abrir la aplicación otra vez trae la ventana de vuelta. "Stop recorder" (detener el grabador) en la ventana cierra el grabador y su OBS.
+Abre "LoL recorder" desde el menú Inicio o, con la versión lista, `LoL recorder.exe`. Esto inicia el grabador y abre su ventana. Puedes cerrar la ventana: el grabador sigue funcionando sin ella, y abrir la aplicación otra vez trae la ventana de vuelta. "Stop recorder" (detener el grabador) en la ventana cierra el grabador y su OBS.
 
 La ventana está hecha con Electron. Muestra la página del grabador y nada más. Si Electron no está instalado o no puede iniciar, Microsoft Edge muestra la página en una ventana sin pestañas ni barra de direcciones, y el registro dice por qué. Edge conserva sus propias pestañas abiertas y sus propios filtros.
 
 Haz clic en una partida para abrirla en una pestaña. El botón central del mouse, o `Ctrl` y un clic, la abre sin salir de la lista. El botón central también cierra una pestaña.
 
-`npm start` ejecuta el grabador en una terminal, y `Ctrl+C` lo detiene.
+Con el código, `npm start` ejecuta el grabador en una terminal, y `Ctrl+C` lo detiene.
 
 Para iniciar el grabador cada vez que inicias sesión, sin ventana:
 
@@ -203,7 +228,7 @@ Los dos scripts deshacen lo que hicieron con `-Remove`.
 - "Only events" (solo los eventos) igual graba la partida entera, porque un fragmento empieza antes de su evento. Después de la partida copia los momentos marcados en un solo video, sin pérdida de calidad, y borra el video entero. Un fragmento puede empezar hasta un segundo antes. El video entero se queda cuando la partida no tiene eventos, cuando la guardas antes de que termine o cuando falla el corte. Un cambio posterior de `fight` no puede recuperar lo que se cortó.
 - "Objectives" (objetivos) muestra solo los que destruiste o ayudaste a destruir, como los cuenta League, o todos los de ambos equipos. Cambia solo lo que muestra la página, también en partidas anteriores. "Only events" siempre conserva todos los objetivos en el video, así que puedes mostrarlos más tarde.
 
-Todo lo demás está en `config.json`, que se crea en el primer inicio. Agrega solo lo que quieras cambiar y luego inicia el grabador de nuevo. Todas las opciones y sus valores predeterminados están en [src/data/defaults.ts](src/data/defaults.ts). Ejemplo:
+Todo lo demás está en `config.json`, que se crea en el primer inicio junto al código o, con la versión lista, en `%LOCALAPPDATA%\LoL recorder`. Agrega solo lo que quieras cambiar y luego inicia el grabador de nuevo. Todas las opciones y sus valores predeterminados están en [src/data/defaults.ts](src/data/defaults.ts). Ejemplo:
 
 ```json
 {
@@ -241,11 +266,11 @@ Una definitiva tuya con un enfriamiento menor a unos 25 segundos no aparece, por
 
 ### Grabación sin OBS (en prueba)
 
-`"recorder": "own"` en `config.json` graba con el programa de `src/capture` en lugar de OBS. Es código fuente en C# que Windows PowerShell compila en memoria en cada inicio, así que no hay nada que instalar y Smart App Control no lo bloquea. Graba el interior de la ventana del juego con el cursor del mouse y el sonido del juego, en HEVC con calidad constante. `video.quality` (1 a 100) define la calidad, y el tamaño depende de la imagen: 50, el valor predeterminado, necesitó 1,6 GB para 30 minutos en una partida real, el 59% de lo que necesitó OBS. En ese caso, OBS no hace falta.
+`"recorder": "own"` en `config.json` graba con el programa de `src/capture` en lugar de OBS. Es código fuente en C# que Windows PowerShell compila en memoria en cada inicio, así que no hay nada que instalar y Smart App Control no lo bloquea. Graba el interior de la ventana del juego con el cursor del mouse y el sonido del juego, en HEVC con calidad constante. `video.quality` (1 a 100) define la calidad, y el tamaño depende de la imagen: 50, el valor predeterminado, necesitó 1,6 GB para 30 minutos en una partida real, el 59% de lo que necesitó OBS. En ese caso, OBS no hace falta. La versión lista siempre graba así, a menos que `config.json` diga `"recorder": "obs"`.
 
 ## Archivos
 
-`dataDir` es `E:\lol-recorder` por defecto. Las grabaciones están en su carpeta `games` hasta que elijas otra en la configuración.
+`dataDir` es `E:\lol-recorder` por defecto. Las grabaciones están en su carpeta `games` hasta que elijas otra en la configuración. Con la versión lista, `dataDir` es `%LOCALAPPDATA%\LoL recorder`, y las grabaciones están en `LoL recorder` en tu carpeta Videos.
 
 | Ruta | Contenido |
 |---|---|
@@ -259,10 +284,11 @@ Una definitiva tuya con un enfriamiento menor a unos 25 segundos no aparece, por
 | `app-window/` | Tamaño, posición, pestañas abiertas y caché de la ventana de la aplicación |
 | `window/` | Lo mismo para la ventana de Edge |
 | `log.txt` | Lo que hizo el grabador, y todos los problemas |
+| `output.txt` | Solo en la versión lista: por qué el grabador no inició o se detuvo |
 
 ## Desarrollo
 
-`npm test` ejecuta las pruebas y `npm run check` revisa los tipos. No hay paso de compilación. Electron es el único paquete que se usa en ejecución. Su versión está fija, porque Smart App Control evalúa de nuevo cada versión nueva. Ejecuta `src/window/main.ts`, y el grabador en sí sigue siendo un programa de Node. La lógica está en `src/calc` como funciones puras, y todo lo que toca el exterior está en `src/io`.
+`npm test` ejecuta las pruebas y `npm run check` revisa los tipos. No hay paso de compilación: `scripts\build-release.ps1` pone el código junto a un Electron sin cambios y crea el zip de la versión lista. Una etiqueta como `v0.1.0`, igual a la versión en `package.json`, hace lo mismo en GitHub y crea un borrador de la versión. Electron es el único paquete que se usa en ejecución. Su versión está fija, porque Smart App Control evalúa de nuevo cada versión nueva. Ejecuta `src/window/main.ts`, y el grabador en sí sigue siendo un programa de Node. La lógica está en `src/calc` como funciones puras, y todo lo que toca el exterior está en `src/io`.
 
 El texto en inglés de este README es la referencia. Un cambio en él también debe ir a los textos en portugués y en español.
 
@@ -295,7 +321,19 @@ It reads the two local APIs that Riot provides, the live game API and the League
 
 ## Setup
 
-Needs Windows, Node 24 or newer, and an NVIDIA graphics card.
+Needs Windows and an NVIDIA graphics card.
+
+### Release
+
+Download the zip from the [releases](https://github.com/xLonelyPlayer/lol-recorder/releases), extract it and start `LoL recorder.exe`. Node and OBS are not needed, because a release [records without OBS](#recording-without-obs-being-tested). Set League to borderless or windowed mode, because exclusive fullscreen gives a black picture.
+
+- The program is not signed, so Windows may warn at the first start. "More info" and then "Run anyway" starts it. Smart App Control may block it, and Windows has no way to allow a single program.
+- Settings and match history are in `%LOCALAPPDATA%\LoL recorder`, and new recordings go to `LoL recorder` in your Videos folder.
+- To update, click "Stop recorder", close the window, delete the old program folder and extract the new one.
+
+### From the source
+
+Also needs Node 24 or newer.
 
 1. Download `OBS-Studio-33.0.3-Windows-x64.zip` from the [OBS releases](https://github.com/obsproject/obs-studio/releases/tag/33.0.3) and extract it to `vendor/obs`, so that `vendor/obs/bin/64bit/obs64.exe` exists. This OBS is separate from any other OBS on the PC. The recorder writes its settings before each start.
 2. Set League to borderless or windowed mode. Exclusive fullscreen gives a black picture.
@@ -310,13 +348,13 @@ Needs Windows, Node 24 or newer, and an NVIDIA graphics card.
 
 ## Use
 
-Open "LoL recorder" from the Start menu. It starts the recorder and opens its window. You can close the window: the recorder keeps running without one, and opening the app again brings the window back. "Stop recorder" in the window ends the recorder and its OBS.
+Open "LoL recorder" from the Start menu or, with a release, `LoL recorder.exe`. It starts the recorder and opens its window. You can close the window: the recorder keeps running without one, and opening the app again brings the window back. "Stop recorder" in the window ends the recorder and its OBS.
 
 The window is Electron. It shows the page of the recorder and nothing else. If it is not installed or cannot start, Microsoft Edge shows the page in a window without tabs and address bar, and the log says why. Edge keeps its own open tabs and filters.
 
 Click a game to open it in a tab. The middle mouse button, or `Ctrl` and a click, opens it without leaving the list. The middle mouse button also closes a tab.
 
-`npm start` runs the recorder in a terminal instead, and `Ctrl+C` stops it.
+With the source, `npm start` runs the recorder in a terminal instead, and `Ctrl+C` stops it.
 
 To start the recorder at each sign-in, without a window:
 
@@ -335,7 +373,7 @@ Both scripts undo their work with `-Remove`.
 - "Only events" still records the whole match, because a clip starts before its event. After the match it copies the marked moments into one video, without a loss of quality, and deletes the whole one. A clip can start up to a second early. The whole video stays when the match has no events, when you keep it before it ends, or when cutting fails. A later change of `fight` cannot bring back what was cut away.
 - "Objectives" shows only those that you destroyed or assisted on, as League counts it, or all of both teams. It changes only what the page shows, also for earlier games. "Only events" always keeps all objectives in the video, so you can still show them later.
 
-Everything else is in `config.json`, which the first start creates. Add only what you want to change, then start the recorder again. All settings and their defaults are in [src/data/defaults.ts](src/data/defaults.ts). Example:
+Everything else is in `config.json`, which the first start creates beside the code or, with a release, in `%LOCALAPPDATA%\LoL recorder`. Add only what you want to change, then start the recorder again. All settings and their defaults are in [src/data/defaults.ts](src/data/defaults.ts). Example:
 
 ```json
 {
@@ -373,11 +411,11 @@ An own ultimate with a cooldown below about 25 seconds is missing, because champ
 
 ### Recording without OBS (being tested)
 
-`"recorder": "own"` in `config.json` records with the program in `src/capture` instead of OBS. It is C# source that Windows PowerShell compiles in memory at each start, so there is nothing to install and Smart App Control does not block it. It records the inside of the game window with the mouse cursor and the sound of the game, as HEVC with constant quality. `video.quality` (1 to 100) sets the quality, and the size follows from the picture: 50, the default, needed 1.6 GB for 30 minutes in a real match, 59% of what OBS needed. OBS is not needed then.
+`"recorder": "own"` in `config.json` records with the program in `src/capture` instead of OBS. It is C# source that Windows PowerShell compiles in memory at each start, so there is nothing to install and Smart App Control does not block it. It records the inside of the game window with the mouse cursor and the sound of the game, as HEVC with constant quality. `video.quality` (1 to 100) sets the quality, and the size follows from the picture: 50, the default, needed 1.6 GB for 30 minutes in a real match, 59% of what OBS needed. OBS is not needed then. A release always records this way, unless `config.json` says `"recorder": "obs"`.
 
 ## Files
 
-`dataDir` is `E:\lol-recorder` by default. Recordings are in its folder `games` until you choose another one in the settings.
+`dataDir` is `E:\lol-recorder` by default. Recordings are in its folder `games` until you choose another one in the settings. With a release, `dataDir` is `%LOCALAPPDATA%\LoL recorder`, and recordings are in `LoL recorder` in your Videos folder.
 
 | Path | Content |
 |---|---|
@@ -391,10 +429,11 @@ An own ultimate with a cooldown below about 25 seconds is missing, because champ
 | `app-window/` | Size, position, open tabs and cache of the app window |
 | `window/` | The same for the window of Edge |
 | `log.txt` | What the recorder did, and every problem |
+| `output.txt` | Release only: why the recorder did not start or stopped |
 
 ## Development
 
-`npm test` runs the tests, `npm run check` checks the types. There is no build step. Electron is the only runtime package. Its version is fixed, because Smart App Control judges each new version again. It runs `src/window/main.ts`, and the recorder itself stays a Node program. Logic is in `src/calc` as pure functions, everything that touches the outside is in `src/io`.
+`npm test` runs the tests, `npm run check` checks the types. There is no build step: `scripts\build-release.ps1` puts the code beside an unchanged Electron and makes the zip of a release. A tag such as `v0.1.0`, equal to the version in `package.json`, does the same on GitHub and creates a draft of the release. Electron is the only runtime package. Its version is fixed, because Smart App Control judges each new version again. It runs `src/window/main.ts`, and the recorder itself stays a Node program. Logic is in `src/calc` as pure functions, everything that touches the outside is in `src/io`.
 
 The English text of this README is the reference. A change in it also has to go into the Portuguese and the Spanish text above it.
 
