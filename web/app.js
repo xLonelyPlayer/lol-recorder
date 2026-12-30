@@ -80,7 +80,8 @@ const showGame = async () => {
     // The numbers can arrive while the video plays, so the video stays when it did not change.
     const isNewVideo = !isSame(before?.game.parts, game.parts)
     if (isNewVideo) $('recording').replaceChildren(...createRecording(game))
-    else if (!isSame(before.game.bookmarks, game.bookmarks)) updateMarks(game)
+    // My spells need more than the marks: they are read once the game is over, and the match says which spells I had.
+    else if (['finished', 'bookmarks', 'match'].some(key => !isSame(before.game[key], game[key]))) updateMarks(game)
     else return
     // Not awaited: it takes a while, and the page works without it.
     showCasts(game).catch(error => console.warn('Could not read the spells from the video', error))

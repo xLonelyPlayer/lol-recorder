@@ -49,6 +49,9 @@ export const findCasts = samples => icons.flatMap(({ slot }) => {
   })
 }).toSorted((a, b) => a.atMs - b.atMs)
 
+/** The casts of a range that was read before. Undefined when it was not. Other ranges come and go, because a setting hides objectives. */
+export const findKnown = ({ ranges, casts }, { startMs, endMs }) => casts[ranges.findIndex(range => range.startMs === startMs && range.endMs === endMs)]
+
 const toTimes = ({ startMs, endMs }) => Array.from({ length: Math.ceil((endMs - startMs) / stepMs) }, (_, i) => startMs + i * stepMs)
 
 // --- Actions ---
@@ -79,34 +82,40 @@ const openVideo = async src => {
   }
 }
 
-const load = (key, ranges) => {
-  const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
-  return JSON.stringify(saved?.ranges) === JSON.stringify(ranges) ? saved.casts : null
+const load = key => JSON.parse(localStorage.getItem(key)) ?? { ranges: [], casts: [] }
+
+/** Loads again first, because the reader of an older list can still save its last range. */
+// ponytail: never cleaned up. There is room for about 2,000 games, then the entries of deleted videos have to go.
+const save = (key, { startMs, endMs }, found) => {
+  const { ranges, casts } = load(key)
+  localStorage.setItem(key, JSON.stringify({ ranges: [...ranges, { startMs, endMs }], casts: [...casts, found] }))
 }
 
 /**
- * Calls `show` with the casts of each range, one range after the other. Reading a whole game takes about 40 seconds, so
- * the result is kept. The path has the size of the file in it, so a video that was cut is read again.
+ * Calls `show` with the casts of each range: at once for those that were read before, then one after the other. Reading
+ * a whole game takes about 40 seconds and stops when a newer list comes, so each range is kept as soon as it is read.
+ * The path has the size of the file in it, so a video that was cut is read again.
  */
 export const readCasts = async (src, bookmarks, { show, isWanted }) => {
   const key = `casts ${src}`
-  const ranges = bookmarks.map(({ startMs, endMs }) => ({ startMs, endMs }))
-  const known = load(key, ranges)
-  if (known) return known.forEach(show)
+  const known = load(key)
+  const groups = bookmarks.map((range, index) => ({ range, index, casts: findKnown(known, range) }))
+  groups.filter(({ casts }) => casts).forEach(({ casts, index }) => show(casts, index))
+  const unread = groups.filter(({ casts }) => !casts)
+  if (unread.length === 0) return
 
   const video = await openVideo(src)
   try {
-    const casts = []
-    for (const [index, range] of ranges.entries()) {
+    for (const { range, index } of unread) {
       const samples = []
       for (const atMs of toTimes(range)) {
         if (!isWanted()) return
         samples.push(await video.readSample(atMs))
       }
-      casts.push(findCasts(samples))
-      show(casts[index], index)
+      const casts = findCasts(samples)
+      save(key, range, casts)
+      show(casts, index)
     }
-    localStorage.setItem(key, JSON.stringify({ ranges, casts }))
   } finally {
     video.close()
   }

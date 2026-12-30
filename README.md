@@ -83,7 +83,7 @@ After each match the recorder asks Riot for that match, and for earlier ones tha
 
 Neither League nor Riot says when a spell was cast, so there are two sources:
 
-- **Your own spells** come from the video. The page looks at your R, D and F icons once per second in each fight and finds the moment a cooldown starts. The first time you open a game this takes about 40 seconds. The result is kept in the browser.
+- **Your own spells** come from the video. The page looks at your R, D and F icons once per second in each fight and finds the moment a cooldown starts. The first time you open a game this takes about 40 seconds. Each fight is kept in the browser as soon as it is read, so it is not read again when more data about the game arrives or when you change a setting.
 - **Spells of other players** come from the damage. R, Ignite and Smite stand beside a champion when they did damage in that fight. Flash, Heal, Exhaust and an ultimate without damage cannot be known, so a missing picture does not mean that the spell was not used.
 
 An own ultimate with a cooldown below about 25 seconds is missing, because champions such as Taliyah have short lockouts that look the same. The places of the icons are those of a picture of 1920x1080 with the current HUD size. After a change of the HUD size in League, measure `strip` and `icons` in `web/casts.js` again.
