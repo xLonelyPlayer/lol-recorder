@@ -1,15 +1,14 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, Menu, screen } from 'electron'
-import { isOwnAddress, toPlace } from '../calc/window.ts'
+import { isOwnAddress, readArgument, toPlace } from '../calc/window.ts'
+import { startRecorder } from './start.ts'
 
 // The window of the app. Electron runs this file, see src/io/window.ts. The recorder is another program and stays when this one ends.
 
-/** Electron ends at once when something follows a web address on the command line, so everything has a name. */
-const readArgument = (name: string): string => process.argv.find(argument => argument.startsWith(`--${name}=`))?.slice(name.length + 3) ?? ''
-const pageUrl = readArgument('page')
-app.setPath('userData', readArgument('profile'))
-const placeFile = join(app.getPath('userData'), 'place.json')
+const pageUrl = readArgument(process.argv, 'page')
+const profileDir = readArgument(process.argv, 'profile')
+const placeFile = join(profileDir, 'place.json')
 
 const readPlace = (): unknown => {
   try {
@@ -41,12 +40,16 @@ const openWindow = (): void => {
   void window.loadURL(pageUrl)
 }
 
-// Not awaited: Electron becomes ready only after this file has ended.
-if (app.requestSingleInstanceLock()) {
+const showPage = (): void => {
+  app.setPath('userData', profileDir)
+  if (!app.requestSingleInstanceLock()) return app.quit()
   // The default menu would close the window with Ctrl+W.
   Menu.setApplicationMenu(null)
+  // Not awaited: Electron becomes ready only after this file has ended.
   app.whenReady().then(openWindow)
   app.on('window-all-closed', () => app.quit())
-} else {
-  app.quit()
 }
+
+// A double click on the exe of a release names no page. The recorder that it starts opens the window with one.
+if (pageUrl) showPage()
+else startRecorder()

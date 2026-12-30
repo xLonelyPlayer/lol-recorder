@@ -17,5 +17,11 @@ export const toPlace = (saved: unknown, screens: readonly Area[]): Place => {
   return { ...(isOnScreen && { x, y }), width, height, isMaximized: isMaximized === true }
 }
 
+/** The value of `--name=value` on a command line, empty when it is not there. Electron ends at once when something follows a web address, so everything has a name. */
+export const readArgument = (args: readonly string[], name: string): string => args.find(argument => argument.startsWith(`--${name}=`))?.slice(name.length + 3) ?? ''
+
+/** Why a program ended, out of what Node printed: the last line that names an error, without the code and the calls around it. */
+export const toReason = (output: string): string => output.split(/\r?\n/).findLast(line => /^\w*Error\b.*: /.test(line)) ?? output.trim().slice(-300)
+
 /** The window shows the page of the recorder and nothing else. */
 export const isOwnAddress = (address: string, pageUrl: string): boolean => URL.canParse(address) && new URL(address).origin === new URL(pageUrl).origin

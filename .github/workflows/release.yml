@@ -1,0 +1,38 @@
+# A tag such as v0.1.0 builds a release as a draft. Nobody sees it before it is published by hand on GitHub.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Compare the tag with package.json
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "The tag is $env:GITHUB_REF_NAME, but package.json says $version" }
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Get-Item release\*.zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          (Get-Content .github\release-notes.md -Raw).Replace('{hash}', $hash) | Set-Content notes.md
+          gh release create $env:GITHUB_REF_NAME $zip --verify-tag --draft --prerelease --title "LoL recorder $env:GITHUB_REF_NAME" --notes-file notes.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

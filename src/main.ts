@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createHistory } from './history.ts'
@@ -10,23 +11,28 @@ import { createStore, loadSettings, saveSettings } from './io/store.ts'
 import { openWindow } from './io/window.ts'
 import { createRecorder, type Status } from './recorder.ts'
 import { createPageServer } from './server.ts'
+import { releaseDefaults } from './calc/settings.ts'
 import type { StorageSettings } from './calc/storage.ts'
+import { readArgument } from './calc/window.ts'
 import { createStorage } from './storage.ts'
 
-const projectDir = join(import.meta.dirname, '..')
-const settings = await loadSettings(projectDir)
+/** Only the exe of a release gives folders, see src/window/start.ts. A checkout keeps its settings beside the code. */
+const settingsDir = readArgument(process.argv, 'settings')
+const configDir = settingsDir || join(import.meta.dirname, '..')
+const load = () => loadSettings(configDir, settingsDir ? releaseDefaults(settingsDir, readArgument(process.argv, 'videos')) : {})
+const settings = await load()
 /** The page can change these while the recorder runs, so they are asked for each time. */
 let current: StorageSettings = settings
 const store = createStore(settings.dataDir, () => current.recordingsDirs)
 const storage = createStorage({
   store, minFreeBytes: settings.minFreeBytes, current: () => current,
   save: async next => {
-    await saveSettings(projectDir, next)
+    await saveSettings(configDir, next)
     current = next
   },
 })
 const client = createClient(settings.leagueDir)
-const riot = createRiot(async () => (await loadSettings(projectDir)).riotApiKey)
+const riot = createRiot(async () => (await load()).riotApiKey)
 const history = createHistory({ client, riot, store })
 const obs = settings.recorder === 'own' ? createCapture(settings, message => store.log(message).catch(() => undefined)) : createObs(settings)
 const recorder = createRecorder({
@@ -47,18 +53,17 @@ const showWindow = async (): Promise<void> => {
   if (problem) await store.log(problem)
 }
 
-// The port also makes sure that only one recorder runs.
-createPageServer({ store, storage, settings, allObjectives: () => current.allObjectives, status, stop: () => stopping.abort() })
-  .once('error', async (error: NodeJS.ErrnoException) => {
-    if (error.code !== 'EADDRINUSE') throw error
-    console.log(`The recorder is already running: ${pageUrl}`)
-    await showWindow()
-    process.exit(0)
-  })
-  .listen(settings.pagePort, '127.0.0.1', () => {
-    console.log(`Recorder runs. Open ${pageUrl}`)
-    void showWindow()
-  })
+// The port also makes sure that only one recorder runs. A second one must not reach the loop below: with other folders it would not know the game that is being recorded, and stop it.
+try {
+  await once(createPageServer({ store, storage, settings, allObjectives: () => current.allObjectives, status, stop: () => stopping.abort() }).listen(settings.pagePort, '127.0.0.1'), 'listening')
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
+  console.log(`The recorder is already running: ${pageUrl}`)
+  await showWindow()
+  process.exit(0)
+}
+console.log(`Recorder runs. Open ${pageUrl}`)
+void showWindow()
 process.once('SIGINT', () => stopping.abort())
 
 while (!stopping.signal.aborted) {

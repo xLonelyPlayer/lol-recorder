@@ -223,7 +223,11 @@ const readConfig = async (projectDir: string): Promise<Partial<Settings>> => {
     if (errorCode(error) === 'ENOENT') return '{}'
     throw error
   })
-  return JSON.parse(text)
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    throw new Error(`${configFile(projectDir)} is not valid JSON: ${(error as Error).message}`)
+  }
 }
 const writeConfig = (projectDir: string, config: Partial<Settings>): Promise<void> => replaceFile(configFile(projectDir), `${JSON.stringify(config, null, 2)}\n`)
 
@@ -233,10 +237,11 @@ export const saveSettings = async (projectDir: string, change: StorageSettings):
   await writeConfig(projectDir, { ...await readConfig(projectDir), recordingsDirs, cleanupLimitBytes, onlyEvents, allObjectives })
 }
 
-export const loadSettings = async (projectDir: string): Promise<Settings> => {
+/** `changed` are defaults that this start replaces. What the user wrote into config.json counts before both. */
+export const loadSettings = async (projectDir: string, changed: Partial<Settings> = {}): Promise<Settings> => {
   const saved = await readConfig(projectDir)
   const obsPassword = saved.obsPassword || randomBytes(16).toString('hex')
   if (!saved.obsPassword) await writeConfig(projectDir, { ...saved, obsPassword })
   const recordingsDirs = [join(saved.dataDir ?? defaults.dataDir, 'games')]
-  return withDefaults<Settings>({ ...defaults, recordingsDirs, obsDir: join(projectDir, 'vendor', 'obs'), obsPassword }, { ...saved, obsPassword })
+  return withDefaults<Settings>({ ...defaults, recordingsDirs, obsDir: join(projectDir, 'vendor', 'obs'), obsPassword, ...changed }, { ...saved, obsPassword })
 }
