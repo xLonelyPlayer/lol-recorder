@@ -1,12 +1,10 @@
-import { createPicture, element, resultTexts, toClock, toDate, toPercent } from './elements.js'
+import { createPicture, element, resultTexts, toClock, toDate, toPercent, toRate, toRatio } from './elements.js'
 import { createIcon, tooltip, withTooltip } from './tooltip.js'
 
 // --- Calculations ---
 
 const toCount = value => Math.round(value).toLocaleString()
-const toRate = value => value.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const toKda = ({ kills, deaths, assists }) => `${kills}/${deaths}/${assists}`
-const toRatio = ({ kills, deaths, assists }) => deaths === 0 ? 'Never died' : `${toRate((kills + assists) / deaths)} KDA`
 
 /** League's texts have plain numbers. Long ones get the same separators as the rest of the page. */
 const toReadable = text => text.replace(/\d{4,}/g, digits => Number(digits).toLocaleString())
@@ -128,7 +126,7 @@ const createCard = (row, player, team, me, onSelect) => {
         : element('p', { className: 'quiet' }, `${player.name} `, element('button', { type: 'button', className: 'small', onclick: () => onSelect(me.id) }, `Back to ${me.champion} (you)`))),
     element('div', { className: 'score' },
       element('strong', {}, toKda(player)),
-      element('span', {}, `${toRatio(player)}, in ${Math.round(player.killShare * 100)}% of team kills`)),
+      element('span', {}, `${toRatio(player, ' KDA')}, in ${Math.round(player.killShare * 100)}% of team kills`)),
     element('div', { className: 'gear' },
       ...player.spells.map(spell => createIcon('spell', spell, { isFocusable: true })),
       element('span', { className: 'gap' }),

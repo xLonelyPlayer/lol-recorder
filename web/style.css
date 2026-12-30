@@ -119,6 +119,30 @@ dialog .quiet { font-size: .9375rem; }
 }
 .star[aria-pressed="true"] { color: var(--ground); background: var(--gold); border-color: var(--gold); }
 
+/* Profile */
+.banner { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: auto 1fr; gap: 0 1.25rem; align-items: center; min-height: 13rem; padding: 1.5rem; border-radius: .5rem; background: var(--raised); }
+.banner .skin { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
+/* The left side stays dark enough to read the name on any picture. */
+.banner:has(.skin)::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, var(--ground) 15%, rgb(22 38 44 / .8) 45%, rgb(22 38 44 / .15) 80%); }
+.banner .profile-icon { width: 6rem; height: 6rem; border-radius: 50%; box-shadow: 0 0 0 3px var(--gold); }
+.banner h1 { overflow-wrap: anywhere; }
+.banner h1 small { font-size: 1.25rem; font-weight: 400; color: var(--quiet); }
+.banner progress { display: block; width: min(16rem, 100%); height: .375rem; margin: .35rem 0; border: 0; border-radius: 1rem; overflow: hidden; background: var(--line); }
+.banner progress::-webkit-progress-bar { background: var(--line); }
+.banner progress::-webkit-progress-value { background: var(--gold); }
+.hint { margin-bottom: 1.25rem; padding: 1.5rem; border-radius: .5rem; background: var(--raised); }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1.25rem 2.5rem; margin-block: 1.25rem; align-items: start; }
+.rank { padding: .75rem 1rem; border-radius: .5rem; background: var(--raised); }
+.rank strong { font-size: 1.25rem; }
+#profile-view h2 { margin-bottom: .5rem; }
+#profile-view table { margin: 0; }
+#profile-view tbody tr { cursor: auto; }
+#profile-view tbody tr:hover { background: none; }
+#profile-view td .picture { width: 2.25rem; height: 2.25rem; margin-right: .6rem; }
+#profile-view .last-games { margin-top: 1.75rem; }
+#profile-view .last-games .button { display: inline-block; margin-top: .75rem; }
+a.button { color: inherit; text-decoration: none; }
+
 /* Match */
 main { padding: 1.25rem 1.75rem 2rem; container-type: inline-size; }
 main > * { max-width: 75rem; margin-inline: auto; }

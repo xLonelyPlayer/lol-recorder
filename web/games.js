@@ -1,4 +1,4 @@
-import { $, createPicture, element, fetchJson, resultTexts, toClock, toDate } from './elements.js'
+import { $, createPicture, element, fetchJson, resultTexts, toClock, toDate, toRate } from './elements.js'
 import { gamesBetween, groupGames, rangeOf, toHours, toTotals } from './periods.js'
 
 // The match history: which games it shows, and one line for each of them. The profile uses the same lines.
@@ -6,10 +6,7 @@ import { gamesBetween, groupGames, rangeOf, toHours, toTotals } from './periods.
 // --- Calculations ---
 
 const toGold = gold => gold == null ? 'No gold data' : `${gold.toLocaleString()} gold`
-const toCs = ({ scores: { cs }, durationSeconds }) => {
-  const perMinute = durationSeconds > 0 ? cs / durationSeconds * 60 : 0
-  return `${cs} CS, ${perMinute.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} per minute`
-}
+const toCs = ({ scores: { cs }, durationSeconds }) => `${cs} CS, ${toRate(durationSeconds > 0 ? cs / durationSeconds * 60 : 0)} per minute`
 /** All of a line, because a narrow window leaves out some of it. Shown when the mouse rests on a game. */
 const toDetails = row => [resultTexts[row.result], toCs(row), toGold(row.gold), row.queue, toDate(row.startedAt)].join(', ')
 const toCount = count => `${count} ${count === 1 ? 'game' : 'games'}`
