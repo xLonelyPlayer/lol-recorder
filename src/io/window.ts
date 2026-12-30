@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const projectDir = join(import.meta.dirname, '..', '..')
 const electron = join(projectDir, 'node_modules', 'electron', 'dist', 'electron.exe')
@@ -29,7 +29,8 @@ const openEdge = (url: string, profileFolder: string): Promise<void> => {
 export const openWindow = async (url: string, dataDir: string): Promise<string | null> => {
   try {
     if (!existsSync(electron)) throw new Error('it is not installed, run "npm install"')
-    await start(electron, [projectDir, `--page=${url}`, `--profile=${join(dataDir, 'app-window')}`])
+    // Electron takes no relative folder, and the data folder in config.json can be one.
+    await start(electron, [projectDir, `--page=${url}`, `--profile=${resolve(dataDir, 'app-window')}`])
     return null
   } catch (error) {
     await openEdge(url, join(dataDir, 'window'))

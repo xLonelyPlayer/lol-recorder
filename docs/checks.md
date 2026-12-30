@@ -111,3 +111,9 @@ Still open: OBS closing 30 s after the League client, and the start with Windows
 - Electron runs `main.ts` without a build step. A top-level `await app.whenReady()` never ends, because Electron waits for the file to finish first.
 - Electron ends at once with code -1 when an argument follows a web address. So the address is passed as `--page=<address>`.
 - The npm package no longer downloads the program by itself. `install-electron` does.
+- The free part of the bar moves the window, tabs and buttons take clicks, and the three buttons of Windows lie beside them, at 900 and 1360 pixels and maximized. Asked with `WM_NCHITTEST`, so without a real mouse.
+- Closing the window as with X keeps the tabs, the chosen player and the position of the video. The page saves them in `pagehide`, and Electron writes them before it ends.
+- Size, place and maximized are the same after closing and opening. The first start creates `app-window/`.
+- A second start brings the minimized window back: 9 of 10 times. The first try left it minimized after 2 seconds, and that did not happen again.
+- `app.setPath('userData')` refuses a relative folder with a message that nobody sees, so the recorder passes the whole path.
+- Without `electron.exe` the Edge window opens, and the log says why.
