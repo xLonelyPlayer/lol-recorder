@@ -1,22 +1,39 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
-/** Edge is part of Windows, so the app needs no browser engine of its own. */
+const projectDir = join(import.meta.dirname, '..', '..')
+const electron = join(projectDir, 'node_modules', 'electron', 'dist', 'electron.exe')
+
+/** Starts a program that stays when the recorder ends. */
+const start = (program: string, args: readonly string[]): Promise<void> => new Promise((resolve, reject) => {
+  const child = spawn(program, args, { detached: true, stdio: 'ignore' })
+  child.once('error', reject)
+  child.once('spawn', () => { child.unref(); resolve() })
+})
+
+/** Edge is part of Windows, so it is there when Electron is not. */
 const findEdge = (): string | undefined =>
   [process.env['ProgramFiles(x86)'], process.env['ProgramFiles']]
     .map(folder => join(folder ?? '', 'Microsoft', 'Edge', 'Application', 'msedge.exe'))
     .find(path => existsSync(path))
 
-/**
- * Shows the page in a window of its own, without tabs and address bar.
- * The own profile folder keeps it apart from the user's Edge: no extensions, no history, its own size and position.
- */
-export const openWindow = (url: string, profileFolder: string): Promise<void> => new Promise((resolve, reject) => {
+/** Edge without tabs and address bar. The own profile folder keeps it apart from the user's Edge: no extensions, no history, its own size and position. */
+const openEdge = (url: string, profileFolder: string): Promise<void> => {
   const edge = findEdge()
-  if (!edge) return reject(new Error(`Microsoft Edge was not found. Open ${url} in a browser.`))
-  const child = spawn(edge, [`--app=${url}`, `--user-data-dir=${profileFolder}`, '--window-size=1360,900', '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions'],
-    { detached: true, stdio: 'ignore' })
-  child.once('error', reject)
-  child.once('spawn', () => { child.unref(); resolve() })
-})
+  if (!edge) throw new Error(`Microsoft Edge was not found. Open ${url} in a browser.`)
+  return start(edge, [`--app=${url}`, `--user-data-dir=${profileFolder}`, '--window-size=1360,900', '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions'])
+}
+
+/** Shows the page in a window of its own, or brings that window to the front. When Electron cannot start, Edge shows it and the reason is returned. */
+export const openWindow = async (url: string, dataDir: string): Promise<string | null> => {
+  try {
+    if (!existsSync(electron)) throw new Error('it is not installed, run "npm install"')
+    // Electron takes no relative folder, and the data folder in config.json can be one.
+    await start(electron, [projectDir, `--page=${url}`, `--profile=${resolve(dataDir, 'app-window')}`])
+    return null
+  } catch (error) {
+    await openEdge(url, join(dataDir, 'window'))
+    return `Electron did not start, so Edge shows the window: ${error instanceof Error ? error.message : error}`
+  }
+}

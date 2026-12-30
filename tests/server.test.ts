@@ -44,7 +44,7 @@ const setUp = async (t: TestContext, webDir?: string) => {
 
 test('page files are served, nothing else', async t => {
   const { ask } = await setUp(t)
-  for (const [path, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/style.css', 'text/css'], ['/icon.ico', 'image/x-icon']] as const) {
+  for (const [path, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/tabs.js', 'text/javascript'], ['/games.js', 'text/javascript'], ['/profile.js', 'text/javascript'], ['/style.css', 'text/css'], ['/icon.ico', 'image/x-icon']] as const) {
     const answer = await ask(path)
     assert.equal(answer.status, 200, path)
     assert.ok(answer.headers['content-type']?.startsWith(type), path)
@@ -199,7 +199,7 @@ test('the page always fits the running recorder, also when its files change on d
 
 test('every file that the page loads is served', async t => {
   const { ask } = await setUp(t)
-  const scripts = ['app.js', 'casts.js', 'elements.js', 'fights.js', 'match.js', 'periods.js', 'settings.js', 'tooltip.js', 'video.js']
+  const scripts = ['app.js', 'casts.js', 'elements.js', 'fights.js', 'games.js', 'match.js', 'periods.js', 'profile.js', 'settings.js', 'tabs.js', 'tooltip.js', 'video.js']
   for (const script of scripts) {
     const { status, body } = await ask(`/${script}`)
     assert.equal(status, 200, script)
@@ -251,4 +251,25 @@ test('a kill of a recorded match says who did which damage', async t => {
     victimDamageReceived: [{ basic: false, magicDamage: 70, physicalDamage: 0, trueDamage: 0, participantId: me.participantId, spellName: 'taliyahq', spellSlot: 0, type: 'OTHER' }] }] }] } })
   const { fight } = await tagOf()
   assert.deepEqual([fight.isDuel, fight.received.length, fight.received[0].isMe, fight.received[0].total, fight.received[0].spells[0].name], [true, 1, true, 70, 'Q'])
+})
+
+test('the profile, with and without what the League client says', async t => {
+  const { json, store } = await setUp(t)
+  const empty = await json('/api/profile')
+  assert.equal(empty.account, null)
+  assert.deepEqual(empty.recent, await json('/api/games'))
+  await store.saveProfile({ savedAt: 1, summoner: { gameName: 'Tester' }, look: null, ranked: null, mastery: null })
+  assert.equal((await json('/api/profile')).account.name, 'Tester')
+})
+
+test('the pictures of the profile, and nothing else beside them', async t => {
+  const { ask, store } = await setUp(t)
+  await store.saveAsset('profile-icon-505.jpg', Buffer.from('icon'))
+  await store.saveAsset('profile-background-254048.jpg', Buffer.from('skin'))
+  await store.saveProfile({ savedAt: 1, summoner: null, look: null, ranked: null, mastery: null })
+  for (const [path, content] of [['/assets/profile-icon/505.jpg', 'icon'], ['/assets/profile-background/254048.jpg', 'skin']] as const) {
+    const answer = await ask(path)
+    assert.deepEqual([answer.status, answer.headers['content-type'], answer.body.toString()], [200, 'image/jpeg', content], path)
+  }
+  for (const path of ['/assets/profile-icon/1.jpg', '/assets/profile-icon/505.png', '/assets/profile-icon/../profile.json', '/assets/champion/505.jpg', '/profile.json']) assert.equal((await ask(path)).status, 404, path)
 })

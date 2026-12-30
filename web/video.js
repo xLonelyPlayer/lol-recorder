@@ -169,8 +169,9 @@ const createMarks = (bookmarks, durationMs, playhead) => {
   return [...ranges, playhead, ...markers]
 }
 
-const createPart = (recordId, { part, durationMs, bytes }, bookmarks, showNumber) => {
-  const video = element('video', { controls: true, preload: 'metadata', src: toVideoPath(recordId, { part, bytes }) })
+const createPart = (recordId, { part, durationMs, bytes }, bookmarks, seconds, showNumber) => {
+  // The position can be set before the video is loaded. It starts there then.
+  const video = element('video', { controls: true, preload: 'metadata', src: toVideoPath(recordId, { part, bytes }), currentTime: seconds })
   const section = element('section', { id: `part-${part}` },
     ...(showNumber ? [element('h2', {}, `Part ${part}`)] : []),
     video,
@@ -224,7 +225,11 @@ export const showCasts = async ({ row, finished, parts, bookmarks, match }) => {
   }
 }
 
-/** Everything about the recording of a game: video, timeline and events for each part. */
-export const createRecording = ({ row, parts, bookmarks }) => parts.length > 0
-  ? [createSizeButton(), ...parts.map(part => createPart(row.recordId, part, ofPart(bookmarks, part), parts.length > 1))]
+/** Position in each part of the video on the page: { <part>: <seconds> }. */
+export const readSeconds = () => Object.fromEntries([...document.querySelectorAll('#recording > section')]
+  .map(section => [section.id.replace('part-', ''), section.querySelector('video').currentTime]))
+
+/** Everything about the recording of a game: video, timeline and events for each part. `seconds` is where each part stands. */
+export const createRecording = ({ row, parts, bookmarks }, seconds = {}) => parts.length > 0
+  ? [createSizeButton(), ...parts.map(part => createPart(row.recordId, part, ofPart(bookmarks, part), seconds[part.part] ?? 0, parts.length > 1))]
   : [element('p', { className: 'quiet' }, row.recordId === null ? 'This match was not recorded.' : 'The video of this game was deleted to make room.')]

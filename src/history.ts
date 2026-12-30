@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { isRiotTimeline } from './calc/fights.ts'
 import { gameIdsOf, isReadable, listRows, newMatchIds, parseNames, riotMatchesOf, type Names, type Row } from './calc/history.ts'
 import { hasFrames, iconsOf, parseThings, type Icon, type Things } from './calc/match.ts'
+import { picturesOf, skinPathOf } from './calc/profile.ts'
 import type { Client } from './io/client.ts'
 import type { Riot } from './io/riot.ts'
 import type { Store } from './io/store.ts'
@@ -29,6 +30,9 @@ const spellFile = 'summoner-spells.json'
 const runeFile = 'perks.json'
 
 export const iconFile = (kind: Icon['kind'], id: number): string => `${kind}-${id}.png`
+/** The client has these two only as JPEG. */
+export const profilePictures = ['profile-icon', 'profile-background'] as const
+export const profilePictureFile = (kind: typeof profilePictures[number], id: number): string => `${kind}-${id}.jpg`
 
 const readJson = async (store: Store, name: string): Promise<unknown> => JSON.parse((await store.readAsset(name))?.toString() ?? 'null')
 
@@ -42,7 +46,9 @@ export const readRows = async (store: Store): Promise<readonly Row[]> => {
   return listRows(matches, records, names, new Set(videos.map(video => video.id)))
 }
 
-export const createHistory = ({ client, riot, store, wait = sleep }: { readonly client: Client; readonly riot: Riot; readonly store: Store; readonly wait?: (ms: number) => Promise<unknown> }): History => {
+type Deps = { readonly client: Client; readonly riot: Riot; readonly store: Store; readonly wait?: (ms: number) => Promise<unknown>; readonly now?: () => number }
+
+export const createHistory = ({ client, riot, store, wait = sleep, now = Date.now }: Deps): History => {
   let latestRun = 0
   let hasNames = false
   let hasBadKey = false
@@ -69,8 +75,28 @@ export const createHistory = ({ client, riot, store, wait = sleep }: { readonly 
     hasNames = saved.every(Boolean)
   }
 
+  /** Rank and level change with each game, so they are asked for each time. When an answer is missing, the earlier profile stays. */
+  const fetchProfile = async (): Promise<void> => {
+    const [summoner, look, ranked, mastery] = await Promise.all([
+      '/lol-summoner/v1/current-summoner', '/lol-summoner/v1/current-summoner/summoner-profile', '/lol-ranked/v1/current-ranked-stats', '/lol-champion-mastery/v1/local-player/champion-mastery',
+    ].map(path => client.get(path, serverAnswerMs)))
+    if (!summoner || !look || !ranked || !mastery) return
+    const profile = { savedAt: now(), summoner, look, ranked, mastery }
+    await store.saveProfile(profile)
+    const { iconId, backgroundId } = picturesOf(profile)
+    const icon = profilePictureFile('profile-icon', iconId)
+    if (!await store.readAsset(icon)) await saveFromClient(`/lol-game-data/assets/v1/profile-icons/${iconId}.jpg`, icon)
+    if (backgroundId === null) return
+    const background = profilePictureFile('profile-background', backgroundId)
+    if (await store.readAsset(background)) return
+    // The number of a skin starts with that of its champion.
+    const path = skinPathOf(await client.get(`/lol-game-data/assets/v1/champions/${Math.floor(backgroundId / 1000)}.json`), backgroundId)
+    if (path) await saveFromClient(path, background)
+  }
+
   const fetchIcons = async (): Promise<void> => {
-    const championIds = (await readRows(store)).map(row => row.championId).filter(id => id !== null)
+    const profile = await store.readProfile()
+    const championIds = [...(await readRows(store)).map(row => row.championId).filter(id => id !== null), ...profile ? picturesOf(profile).championIds : []]
     for (const { kind, id, path } of iconsOf(await store.readMatches(), championIds, await readThings(store))) {
       if (!await store.readAsset(iconFile(kind, id))) await saveFromClient(path, iconFile(kind, id))
     }
@@ -145,6 +171,7 @@ export const createHistory = ({ client, riot, store, wait = sleep }: { readonly 
         hasAnswer = await fetchMatches()
         if (hasAnswer) {
           await fetchNames()
+          await fetchProfile()
           await fetchIcons()
           await fetchTimelines(() => thisRun === latestRun)
           await fetchDamage(() => thisRun === latestRun)

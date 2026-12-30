@@ -1,4 +1,4 @@
-import type { GameRecord } from '../data/types.ts'
+import type { GameRecord, Scores } from '../data/types.ts'
 import { fields, list, number } from './fields.ts'
 
 /** Match detail exactly as the League client sent it, with the account that played it. */
@@ -19,6 +19,8 @@ export type Row = {
   readonly championId: number | null
   readonly champion: string
   readonly result: 'win' | 'loss' | 'remake' | 'unknown'
+  /** From the match, or from the recording while there is no match. */
+  readonly scores: Scores
   /** Total gold earned. Only the match has it, the running game reports just the gold in hand. */
   readonly gold: number | null
   readonly durationSeconds: number
@@ -27,7 +29,10 @@ export type Row = {
   readonly starred: boolean
 }
 
-type Match = Pick<Row, 'result' | 'gold' | 'startedAt' | 'durationSeconds'> & {
+/** The game of the account that stored it. */
+export type Match = Pick<Row, 'result' | 'scores' | 'gold' | 'startedAt' | 'durationSeconds'> & {
+  readonly puuid: string
+  readonly mapId: number
   readonly gameId: number
   readonly championId: number
   readonly queueId: unknown
@@ -40,7 +45,7 @@ const linkWithinMs = 10 * 60000
 const isGameId = (value: unknown): value is number => typeof value === 'number' && value > 0
 const isSameText = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 
-const parseMatch = ({ puuid, match }: StoredMatch): Match | null => {
+export const parseMatch = ({ puuid, match }: StoredMatch): Match | null => {
   const game = fields(match)
   const mine = list(game['participantIdentities']).find(identity => fields(identity['player'])['puuid'] === puuid)
   const me = mine && list(game['participants']).find(participant => participant['participantId'] === mine['participantId'])
@@ -48,6 +53,8 @@ const parseMatch = ({ puuid, match }: StoredMatch): Match | null => {
   const stats = fields(me['stats'])
   const championIds = new Map(list(game['participants']).map(participant => [participant['participantId'], number(participant['championId'])]))
   return {
+    puuid,
+    mapId: number(game['mapId']),
     gameId: game['gameId'],
     startedAt: game['gameCreation'],
     durationSeconds: number(game['gameDuration']),
@@ -56,6 +63,7 @@ const parseMatch = ({ puuid, match }: StoredMatch): Match | null => {
     championId: number(me['championId']),
     players: list(game['participantIdentities']).map(({ participantId, player }) => [String(fields(player)['gameName']), championIds.get(participantId) ?? 0]),
     result: stats['gameEndedInEarlySurrender'] === true ? 'remake' : stats['win'] === true ? 'win' : 'loss',
+    scores: { kills: number(stats['kills']), deaths: number(stats['deaths']), assists: number(stats['assists']), cs: number(stats['totalMinionsKilled']) + number(stats['neutralMinionsKilled']) },
     gold: typeof stats['goldEarned'] === 'number' ? stats['goldEarned'] : null,
   }
 }
@@ -113,6 +121,7 @@ const toRow = (match: Match | null, record: GameRecord | null, names: Names, rec
     championId: match?.championId ?? champion?.id ?? null,
     champion: champion?.name ?? (record?.championAlias || `Champion ${match?.championId ?? 'unknown'}`),
     result: match?.result ?? 'unknown',
+    scores: match?.scores ?? record?.scores ?? { kills: 0, deaths: 0, assists: 0, cs: 0 },
     gold: match?.gold ?? null,
     durationSeconds: Math.round(match?.durationSeconds ?? record?.gameTimeSeconds ?? 0),
     queue: queue?.name ?? match?.gameMode ?? record?.gameMode ?? '',

@@ -43,7 +43,8 @@ const pageUrl = `http://127.0.0.1:${settings.pagePort}`
 /** The Start menu shortcut asks for a window, the start with Windows does not. */
 const showWindow = async (): Promise<void> => {
   if (!process.argv.includes('--window')) return
-  await openWindow(pageUrl, join(settings.dataDir, 'window')).catch(error => store.log(error.message))
+  const problem = await openWindow(pageUrl, settings.dataDir).catch(error => error.message as string)
+  if (problem) await store.log(problem)
 }
 
 // The port also makes sure that only one recorder runs.

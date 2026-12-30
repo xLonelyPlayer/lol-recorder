@@ -10,6 +10,16 @@ import { emptyRecord, temporaryFolder } from './helpers.ts'
 
 const detail = JSON.parse(readFileSync(new URL('./fixtures/match-detail.json', import.meta.url), 'utf8'))
 const summoner = { puuid: 'puuid-0' }
+const { summoner: mySummoner, look, ranked, mastery } = JSON.parse(readFileSync(new URL('./fixtures/profile.json', import.meta.url), 'utf8'))
+const profileAnswers: Readonly<Record<string, unknown>> = {
+  '/lol-summoner/v1/current-summoner': mySummoner,
+  '/lol-summoner/v1/current-summoner/summoner-profile': look,
+  '/lol-ranked/v1/current-ranked-stats': ranked,
+  '/lol-champion-mastery/v1/local-player/champion-mastery': mastery,
+  '/lol-game-data/assets/v1/champions/254.json': { id: 254, skins: [{ id: 254048, splashPath: '/lol-game-data/assets/vi.jpg' }] },
+  '/lol-game-data/assets/v1/profile-icons/505.jpg': 'icon of the account',
+  '/lol-game-data/assets/vi.jpg': 'skin',
+}
 
 /** A fake League client: path to answer. Waiting is recorded instead of done. */
 const setUp = async (t: TestContext) => {
@@ -17,10 +27,13 @@ const setUp = async (t: TestContext) => {
   const store = createStore(dataDir)
   const world = { ids: [5000], up: true, asked: [] as string[], limits: new Map<string, number | undefined>(), noTimeline: [] as number[], waits: [] as number[], onWait: (_count: number) => undefined as void,
     /** Status of Riot's answers: for a game, and for the question whether the key works. */
+    /** Path to answer, for what only the profile needs. */
+    profile: {} as Readonly<Record<string, unknown>>,
     riotAsked: [] as string[], hasKey: true, riotStatus: (_gameId: number) => 200, keyStatus: 200 }
   const answer = (path: string): unknown => {
     world.asked.push(path)
     if (!world.up) return null
+    if (path in world.profile) return world.profile[path]
     if (path === '/lol-summoner/v1/current-summoner') return summoner
     if (path.startsWith('/lol-match-history/v1/products/lol/current-summoner/matches')) return { games: { games: world.ids.map(gameId => ({ gameId })) } }
     if (path.startsWith('/lol-match-history/v1/game-timelines/')) return world.noTimeline.includes(Number(path.split('/').at(-1))) ? null : { frames: [{ timestamp: 0, participantFrames: {} }] }
@@ -42,7 +55,7 @@ const setUp = async (t: TestContext) => {
     const status = gameId ? world.riotStatus(gameId) : world.keyStatus
     return { status, body: status === 200 ? { info: { frames: [{ events: [] }] } } : null }
   } }
-  const history = createHistory({ client, riot, store, wait: async ms => { world.waits.push(ms); world.onWait(world.waits.length) } })
+  const history = createHistory({ client, riot, store, now: () => 1000, wait: async ms => { world.waits.push(ms); world.onWait(world.waits.length) } })
   const record = (gameId: number, finished = true) => store.createRecord({ ...emptyRecord, id: `2026-12-28T21-04-${finished ? 10 : 20}`, gameId, finished })
   return { store, world, history, record, readLog: () => readFileSync(join(dataDir, 'log.txt'), 'utf8') }
 }
@@ -274,4 +287,38 @@ test('the warning about the key goes away when the key is removed', async t => {
   world.hasKey = false
   await history.sync()
   assert.deepEqual(history.warnings(), [])
+})
+
+test('saves the profile with its pictures, each one once', async t => {
+  const { store, world, history } = await setUp(t)
+  world.profile = profileAnswers
+  await history.sync()
+  assert.deepEqual(await store.readProfile(), { savedAt: 1000, summoner: mySummoner, look, ranked, mastery })
+  assert.equal((await store.readAsset('profile-icon-505.jpg'))?.toString(), 'icon of the account')
+  assert.equal((await store.readAsset('profile-background-254048.jpg'))?.toString(), 'skin')
+  for (const id of [163, 9999, 432, 9, 2]) assert.ok(await store.readAsset(`champion-${id}.png`), String(id))
+  const before = world.asked.length
+  await history.sync()
+  assert.deepEqual(world.asked.slice(before).filter(path => path.includes('game-data')), [])
+})
+
+test('keeps the earlier profile when an answer is missing', async t => {
+  for (const missing of ['/lol-summoner/v1/current-summoner/summoner-profile', '/lol-ranked/v1/current-ranked-stats', '/lol-champion-mastery/v1/local-player/champion-mastery']) {
+    const { store, world, history } = await setUp(t)
+    const earlier = { savedAt: 1, summoner: null, look: null, ranked: null, mastery: null }
+    await store.saveProfile(earlier)
+    world.profile = { ...profileAnswers, [missing]: null }
+    await history.sync()
+    assert.deepEqual(await store.readProfile(), earlier, missing)
+    assert.equal((await store.readMatches()).length, 1, missing)
+  }
+})
+
+test('a missing picture does not stop the sync', async t => {
+  const { store, world, history } = await setUp(t)
+  world.profile = { ...profileAnswers, '/lol-game-data/assets/v1/champions/254.json': null, '/lol-game-data/assets/v1/profile-icons/505.jpg': null }
+  await history.sync()
+  assert.ok(await store.readProfile())
+  assert.ok(await store.readTimeline(5000))
+  assert.equal(await store.readAsset('profile-background-254048.jpg'), null)
 })

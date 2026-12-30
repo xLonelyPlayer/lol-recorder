@@ -27,6 +27,7 @@ test('row has champion, result, gold, duration, queue and date', () => {
   const mine = detail.participants[detail.participantIdentities.findIndex((i: any) => i.player.puuid === 'puuid-0')].stats
   assert.deepEqual(row, {
     key: '5000', recordId: null, gameId: 5000, startedAt: detail.gameCreation, championId: 163, champion: 'Taliyah', result: 'win',
+    scores: { kills: mine.kills, deaths: mine.deaths, assists: mine.assists, cs: mine.totalMinionsKilled + mine.neutralMinionsKilled },
     gold: mine.goldEarned, durationSeconds: 2047, queue: 'Ranqueada Solo/Duo', hasVideo: false, starred: false,
   })
   assert.ok(mine.goldEarned > 0)
@@ -85,7 +86,15 @@ test('two recordings never share one match', () => {
 test('a recording without a match has result and gold unknown', () => {
   const [row] = listRows([], [{ ...emptyRecord, championAlias: 'Bard', gameTimeSeconds: 1749.3 }], names, none)
   assert.deepEqual(row, { key: emptyRecord.id, recordId: emptyRecord.id, gameId: null, startedAt: emptyRecord.startedAt, championId: 432, champion: 'Bardo', result: 'unknown',
-    gold: null, durationSeconds: 1749, queue: 'CLASSIC', hasVideo: false, starred: false })
+    scores: emptyRecord.scores, gold: null, durationSeconds: 1749, queue: 'CLASSIC', hasVideo: false, starred: false })
+})
+
+test('the scores are those of the match, and those of the recording while there is no match', () => {
+  const played = { kills: 3, deaths: 1, assists: 7, cs: 180 }
+  const record = { ...emptyRecord, championAlias: 'Taliyah', scores: played }
+  assert.deepEqual(listRows([], [record], names, none)[0]!.scores, played)
+  // The running game reports CS late.
+  assert.equal(listRows([match(1, { stats: { totalMinionsKilled: 200, neutralMinionsKilled: 19 } })], [record], names, none)[0]!.scores.cs, 219)
 })
 
 test('unknown champions and queues still give a readable row', () => {
