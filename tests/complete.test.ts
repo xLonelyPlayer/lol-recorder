@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { boxesIn, readMovie, type Track } from '../src/calc/mp4.ts'
+import { boxesIn, readMovie, wholeIndex, type Track } from '../src/calc/mp4.ts'
 import { completeVideo } from '../src/io/complete.ts'
 import { cutVideo } from '../src/io/cut.ts'
 import { temporaryFolder } from './helpers.ts'
@@ -53,6 +53,14 @@ test('a recording that broke off keeps every whole piece', async t => {
     const file = await readFile(path)
     assert.deepEqual(texts(file, movieIn(file).tracks[0]!), numbers(0, 180).map(pictureText), String(end))
   }
+})
+
+test('the index of a long game has every picture', () => {
+  // 42 minutes. Pictures of different lengths need the longest tables.
+  const samples = Array.from({ length: 150000 }, (_, i) => ({ offset: 1000 + i * 10, size: 10, ticks: 1 + i % 2, shift: 0, isKey: i % 60 === 0 }))
+  const movie = movieIn(mp4File({ seconds: 1 }))
+  const long = { ...movie, tracks: movie.tracks.map(track => ({ ...track, samples })) }
+  assert.deepEqual(movieIn(wholeIndex(long)).tracks[0]!.samples, samples)
 })
 
 test('a complete file stays as it is', async t => {
