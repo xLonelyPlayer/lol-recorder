@@ -9,7 +9,9 @@ Records every League of Legends game on this PC and marks your fights in the vid
 - Follows the video: the event that plays is highlighted in the list and on the timeline, and a card shows its damage and your spells. Between two events the card shows the next one. Click it to play that event.
 - Moves the video 5 seconds with the left and right arrow keys, and one frame with `Ctrl` and an arrow key.
 - Shows which summoner spells and ultimates you used in each fight, and plays the cast when you click it. See [Spells in fights](#spells-in-fights).
-- Keeps your match history: champion, duration and total gold. Open a game to see your numbers, items, and gold and CS at each minute, and your runes with what each one did. All ten players are below, also with their runes. Rest the mouse on an item, a summoner spell or a rune to read what it does, as in the game. The texts are those of the current patch, and a `?` stands for a number that only the running game knows. Click a player to put that player in the main card. "Make bigger" shows the video over the whole window, with its timeline and events. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays. Numbers and graphs need the open client for about two minutes after a game. If you close it sooner, the list says "No gold data" until the client opens again.
+- Opens on your profile: rank, level and mastery from the League client, and from your stored matches your last 20 games and the champions that you play most. The numbers from the client stay when it closes, with the time they are from.
+- Shows the match history and each match in a tab, in the title bar of the window. The same tabs are open after a restart. A match keeps the player that you chose and the position of its video.
+- Keeps your match history: champion, result, KDA, CS, duration and total gold. Open a game to see your numbers, items, and gold and CS at each minute, and your runes with what each one did. All ten players are below, also with their runes. Rest the mouse on an item, a summoner spell or a rune to read what it does, as in the game. The texts are those of the current patch, and a `?` stands for a number that only the running game knows. Click a player to put that player in the main card. "Make bigger" shows the video over the whole window, with its timeline and events. The League client offers only the 20 newest matches, so older ones are not available, but every match since the first start stays. Numbers and graphs need the open client for about two minutes after a game. If you close it sooner, the list says "No gold data" until the client opens again.
 - Lists the games of a period that you choose, grouped by day, week or month, each with its wins and losses.
 - Shows matches, videos and marks at <http://127.0.0.1:4747>.
 - Keeps the whole match or, if you choose so in the settings, only its events in one short video. That needs about a third of the space.
@@ -23,19 +25,24 @@ Needs Windows, Node 24 or newer, and an NVIDIA graphics card.
 
 1. Download `OBS-Studio-33.0.3-Windows-x64.zip` from the [OBS releases](https://github.com/obsproject/obs-studio/releases/tag/33.0.3) and extract it to `vendor/obs`, so that `vendor/obs/bin/64bit/obs64.exe` exists. This OBS is separate from any other OBS on the PC. The recorder writes its settings before each start.
 2. Set League to borderless or windowed mode. Exclusive fullscreen gives a black picture.
-3. Add the app to the Start menu:
+3. Run `npm install` in this folder. It downloads Electron, the program that shows the window, about 370 MB on the disk.
+4. Add the app to the Start menu:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\install-app.ps1
    ```
 
-4. If Windows asks whether OBS may accept connections from networks, refuse. OBS opens its control port on every network address and has no setting for that. The recorder reaches it from this PC without any permission.
+5. If Windows asks whether OBS may accept connections from networks, refuse. OBS opens its control port on every network address and has no setting for that. The recorder reaches it from this PC without any permission.
 
 ## Use
 
 Open "LoL recorder" from the Start menu. It starts the recorder and opens its window. You can close the window: the recorder keeps running without one, and opening the app again brings the window back. "Stop recorder" in the window ends the recorder and its OBS.
 
-The window is Microsoft Edge without tabs and address bar, with a profile of its own, so nothing has to be installed. `npm start` runs the recorder in a terminal instead, and `Ctrl+C` stops it.
+The window is Electron. It shows the page of the recorder and nothing else. If it is not installed or cannot start, Microsoft Edge shows the page in a window without tabs and address bar, and the log says why. Edge keeps its own open tabs and filters.
+
+Click a game to open it in a tab. The middle mouse button, or `Ctrl` and a click, opens it without leaving the list. The middle mouse button also closes a tab.
+
+`npm start` runs the recorder in a terminal instead, and `Ctrl+C` stops it.
 
 To start the recorder at each sign-in, without a window:
 
@@ -104,10 +111,12 @@ An own ultimate with a cooldown below about 25 seconds is missing, because champ
 | `matches/<game ID>.json` | Full result of each match with all ten players, as the League client sent it |
 | `timelines/<game ID>.json` | Gold, CS and more of each player at every minute, as the League client sent it |
 | `damage/<game ID>.json` | The damage behind each kill, as Riot's web API sent it, about 0.9 MB for each match |
-| `assets/` | Names and pictures of champions, items, spells and runes, and queue names, from the League client |
-| `window/` | Size, position and cache of the app window |
+| `profile.json` | Your account, rank, mastery and chosen skin, as the League client sent them |
+| `assets/` | Names and pictures of champions, items, spells and runes, queue names, and the pictures of your profile, from the League client |
+| `app-window/` | Size, position, open tabs and cache of the app window |
+| `window/` | The same for the window of Edge |
 | `log.txt` | What the recorder did, and every problem |
 
 ## Development
 
-`npm test` runs the tests, `npm run check` checks the types. There is no build step and there are no runtime packages. Logic is in `src/calc` as pure functions, everything that touches the outside is in `src/io`.
+`npm test` runs the tests, `npm run check` checks the types. There is no build step. Electron is the only runtime package. Its version is fixed, because Smart App Control judges each new version again. It runs `src/window/main.ts`, and the recorder itself stays a Node program. Logic is in `src/calc` as pure functions, everything that touches the outside is in `src/io`.

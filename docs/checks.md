@@ -95,3 +95,19 @@ Still open: OBS closing 30 s after the League client, and the start with Windows
 - An icon flashes red when the spell is pressed while it cannot be cast: 10% to 13% of it is red. Other icons stay below 8%. Dead players have dark icons without blue.
 - Riot's damage shows my R in 8 fights of the Senna and Jinx games. The video shows a cast in all 8.
 - One seek takes about 55 ms, and several videos at once are not faster.
+
+**Profile (December 29)**
+
+- `/lol-summoner/v1/current-summoner`, `/lol-summoner/v1/current-summoner/summoner-profile`, `/lol-ranked/v1/current-ranked-stats` and `/lol-champion-mastery/v1/local-player/champion-mastery` answer with status 200. The LP were already those after the last match.
+- Without a rank, `tier` is empty and `division` is `NA`.
+- The picture of a skin is the `splashPath` in `/lol-game-data/assets/v1/champions/<champion>.json`. The first digits of the ID of a skin are the champion, the last three the skin. It is a JPEG of 137 kB.
+- Form and champions, counted a second time from the raw matches, gave the same numbers.
+
+**Window with Electron 45.8.3 (December 29)**
+
+- Smart App Control is on and lets it run, although `electron.exe` has no signature.
+- The area without the window buttons is 963 of 1100 pixels wide, and 1783 of 1920 when maximized. Both match what the page gets through `env(titlebar-area-width)`. A tab in the title bar takes clicks.
+- A HEVC recording of 33 minutes plays at 1920x1080 with 0 of 171 frames dropped. The first jump took 178 ms, the next eleven 3 to 8 ms.
+- Electron runs `main.ts` without a build step. A top-level `await app.whenReady()` never ends, because Electron waits for the file to finish first.
+- Electron ends at once with code -1 when an argument follows a web address. So the address is passed as `--page=<address>`.
+- The npm package no longer downloads the program by itself. `install-electron` does.
