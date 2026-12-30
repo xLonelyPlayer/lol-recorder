@@ -44,7 +44,7 @@ const setUp = async (t: TestContext, webDir?: string) => {
 
 test('page files are served, nothing else', async t => {
   const { ask } = await setUp(t)
-  for (const [path, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/style.css', 'text/css'], ['/icon.ico', 'image/x-icon']] as const) {
+  for (const [path, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/tabs.js', 'text/javascript'], ['/games.js', 'text/javascript'], ['/profile.js', 'text/javascript'], ['/style.css', 'text/css'], ['/icon.ico', 'image/x-icon']] as const) {
     const answer = await ask(path)
     assert.equal(answer.status, 200, path)
     assert.ok(answer.headers['content-type']?.startsWith(type), path)
@@ -199,7 +199,7 @@ test('the page always fits the running recorder, also when its files change on d
 
 test('every file that the page loads is served', async t => {
   const { ask } = await setUp(t)
-  const scripts = ['app.js', 'casts.js', 'elements.js', 'fights.js', 'match.js', 'periods.js', 'settings.js', 'tooltip.js', 'video.js']
+  const scripts = ['app.js', 'casts.js', 'elements.js', 'fights.js', 'games.js', 'match.js', 'periods.js', 'profile.js', 'settings.js', 'tabs.js', 'tooltip.js', 'video.js']
   for (const script of scripts) {
     const { status, body } = await ask(`/${script}`)
     assert.equal(status, 200, script)
