@@ -140,7 +140,7 @@ const refreshStatus = async () => {
     const { phase, warnings } = await fetchJson('/api/status')
     // The recorder was started again, maybe with a newer page.
     if ($('status').dataset.phase === 'offline') return location.reload()
-    $('status').textContent = phaseTexts[phase]
+    $('status').textContent = $('status').title = phaseTexts[phase]
     $('status').dataset.phase = phase
     if ($('warnings').textContent !== warnings.join('')) $('warnings').replaceChildren(...warnings.map(text => element('li', {}, text)))
     if (phase !== lastPhase) {
@@ -150,7 +150,8 @@ const refreshStatus = async () => {
     }
     lastPhase = phase
   } catch {
-    $('status').textContent = 'The recorder is not running. Start it from the Start menu.'
+    $('status').textContent = $('status').title = 'Not running'
+    $('offline').hidden = false
     $('status').dataset.phase = 'offline'
     lastPhase = null
   }

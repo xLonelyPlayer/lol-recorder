@@ -11,13 +11,18 @@
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <header>
+  <header id="toolbar">
+    <nav id="tabs" aria-label="Tabs"></nav>
     <p id="status" role="status">Connecting</p>
-    <ul id="warnings" role="alert"></ul>
     <button id="open-settings" type="button">Settings</button>
     <button id="stop" type="button">Stop recorder</button>
   </header>
-  <nav aria-label="Games">
+  <div id="notices" role="alert">
+    <p id="offline" hidden>The recorder is not running. Start it from the Start menu.</p>
+    <ul id="warnings"></ul>
+  </div>
+  <div id="views">
+  <nav id="history" aria-label="Games">
     <form id="view">
       <label for="period">Show</label>
       <select id="period">
@@ -46,6 +51,7 @@
   </nav>
   <main id="match"></main>
   <aside id="recording" aria-label="Recording"></aside>
+  </div>
   <dialog id="settings" aria-labelledby="settings-title">
     <form>
       <h2 id="settings-title">Settings</h2>
