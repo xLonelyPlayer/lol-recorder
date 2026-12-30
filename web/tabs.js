@@ -33,11 +33,10 @@ export const withoutTab = (tabs, address) => address === 'history'
   ? { ...tabs, hasHistory: false }
   : { ...tabs, matches: tabs.matches.filter(({ key }) => key !== address) }
 
-/** The address to show when this tab was the open one and closes. */
-export const afterClosing = ({ hasHistory, matches }, address) => {
-  const addresses = ['', ...(hasHistory ? ['history'] : []), ...matches.map(({ key }) => key)]
-  const index = addresses.indexOf(address)
-  return addresses[index + 1] ?? addresses[index - 1] ?? ''
+/** The address to show when this tab was the open one and closes. `shown` are the tabs of toShownTabs, because a hidden one cannot be next. */
+export const afterClosing = (shown, address) => {
+  const index = shown.findIndex(tab => tab.address === address)
+  return (shown[index + 1] ?? shown[index - 1])?.address ?? ''
 }
 
 export const withPlace = (tabs, address, { playerId, seconds }) =>

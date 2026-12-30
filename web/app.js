@@ -33,7 +33,7 @@ const keepTabs = next => {
 // --- Tabs ---
 
 const closeTab = address => {
-  const next = afterClosing(tabs, address)
+  const next = afterClosing(toShownTabs(tabs, games, current), address)
   keepTabs(withoutTab(tabs, address))
   if (address === current) location.hash = next
   showView()
@@ -43,6 +43,11 @@ const closeTab = address => {
 const createTab = ({ address, title, canClose }) => {
   const link = element('a', { id: `tab-${address}`, href: `#${address}`, title }, title)
   link.ariaCurrent = address === current ? 'page' : null
+  // With Ctrl or Shift a browser would open another window. A tab only comes to the front.
+  link.onclick = event => {
+    event.preventDefault()
+    location.hash = address
+  }
   const tab = element('li', {}, link, ...(canClose ? [element('button', { type: 'button', ariaLabel: `Close ${title}`, onclick: () => closeTab(address) }, '×')] : []))
   // The middle button closes, as in a browser. Its other meanings, a new window and scrolling, have no use here.
   tab.onmousedown = event => { if (event.button === 1) event.preventDefault() }
@@ -65,10 +70,10 @@ const showTabs = () => {
   $(`tab-${current}`)?.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
-/** The middle button or Ctrl opens a game in a tab and leaves the list where it is. */
+/** The middle button, Ctrl or Shift opens a link in a tab and leaves the view where it is. A browser would open another window. */
 const openBeside = event => {
-  const link = event.target.closest('a.game')
-  if (!link || !(event.button === 1 || event.button === 0 && event.ctrlKey)) return
+  const link = event.target.closest('a[href^="#"]')
+  if (!link || !(event.button === 1 || event.button === 0 && (event.ctrlKey || event.shiftKey))) return
   event.preventDefault()
   keepTabs(withTab(tabs, link.hash.slice(1)))
   showTabs()
@@ -151,7 +156,8 @@ const showView = () => {
   $('match').hidden = $('recording').hidden = view !== 'match'
   showTabs()
   if (view === 'match') return showGame()
-  if (view === 'profile') return showProfile().catch(error => { if (current === '') showProblem(`Could not open the profile: ${error.message}`) })
+  // An earlier profile stays on the page when the new one does not come.
+  if (view === 'profile') return showProfile().catch(error => { if (current === '' && !profile) showProblem(`Could not open the profile: ${error.message}`) })
   showGames(games)
   $('history-view').scrollTop = historyTop
   // A game can have been kept or recorded while another tab was open.

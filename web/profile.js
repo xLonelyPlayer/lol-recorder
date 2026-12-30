@@ -17,16 +17,16 @@ const toRecord = ({ wins, losses }) => `${wins} ${wins === 1 ? 'win' : 'wins'}, 
 
 // --- Page ---
 
-/** A picture that can be missing. It is only decoration, so nothing stands in for it. */
-const createImage = (className, src) => {
+/** A picture that can be missing, and what stands in for it then. */
+const createImage = (className, src, ...substitutes) => {
   const image = element('img', { className, src, alt: '' })
-  image.onerror = () => image.remove()
+  image.onerror = () => image.replaceWith(...substitutes)
   return image
 }
 
 const createBanner = ({ savedAt, name, tag, level, levelProgress, iconId, backgroundId }) => element('section', { className: 'banner' },
   ...(backgroundId === null ? [] : [createImage('skin', `/assets/profile-background/${backgroundId}.jpg`)]),
-  createImage('profile-icon', `/assets/profile-icon/${iconId}.jpg`),
+  createImage('profile-icon', `/assets/profile-icon/${iconId}.jpg`, element('span', { className: 'profile-icon' })),
   element('div', {},
     element('h1', {}, name, ' ', element('small', {}, `#${tag}`)),
     element('p', {}, `Level ${level}`),

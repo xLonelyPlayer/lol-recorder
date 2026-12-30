@@ -40,7 +40,8 @@ main, aside { overflow-y: auto; scrollbar-color: var(--line) transparent; scroll
   padding: 0 calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + .75rem) 0 calc(env(titlebar-area-x, 0px) + .5rem);
   background: var(--raised); app-region: drag;
 }
-#toolbar :is(a, button) { app-region: no-drag; }
+/* An area that moves the window gets no mouse, so the status could not show its tooltip. */
+#toolbar :is(a, button, #status) { app-region: no-drag; }
 /* An area that moves the window also takes the clicks of a dialog above it. */
 body:has(dialog[open]) #toolbar { app-region: no-drag; }
 
@@ -109,12 +110,13 @@ dialog .quiet { font-size: .9375rem; }
 .cs, .queue, .time-of-game { font-size: .9375rem; color: var(--quiet); }
 .duration, .time-of-game { text-align: right; }
 .gold { font-size: .9375rem; color: var(--gold); }
-@container (max-width: 60rem) {
+/* Each limit is the width that all columns need at least, with the button beside them. */
+@container (max-width: 70rem) {
   .game { grid-template-columns: 2.25rem minmax(6rem, 1fr) 5rem 5rem 11rem 3.5rem 8.5rem; }
   .game :is(.gold, .queue) { display: none; }
 }
-@container (max-width: 44rem) {
-  .game { grid-template-columns: 2.25rem minmax(5rem, 1fr) 4.5rem 5rem 3.5rem; }
+@container (max-width: 52rem) {
+  .game { grid-template-columns: 2.25rem minmax(0, 1fr) 4.5rem 5rem 3.5rem; }
   .game :is(.cs, .time-of-game) { display: none; }
 }
 .star[aria-pressed="true"] { color: var(--ground); background: var(--gold); border-color: var(--gold); }
@@ -124,7 +126,7 @@ dialog .quiet { font-size: .9375rem; }
 .banner .skin { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
 /* The left side stays dark enough to read the name on any picture. */
 .banner:has(.skin)::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, var(--ground) 15%, rgb(22 38 44 / .8) 45%, rgb(22 38 44 / .15) 80%); }
-.banner .profile-icon { width: 6rem; height: 6rem; border-radius: 50%; box-shadow: 0 0 0 3px var(--gold); }
+.banner .profile-icon { width: 6rem; height: 6rem; border-radius: 50%; background: var(--line); box-shadow: 0 0 0 3px var(--gold); }
 .banner h1 { overflow-wrap: anywhere; }
 .banner h1 small { font-size: 1.25rem; font-weight: 400; color: var(--quiet); }
 .banner progress { display: block; width: min(16rem, 100%); height: .375rem; margin: .35rem 0; border: 0; border-radius: 1rem; overflow: hidden; background: var(--line); }
@@ -339,7 +341,7 @@ li:has(.casts :nth-child(2)) > .time + .event small { display: block; margin: 0;
 .damage tbody th { font-size: .875rem; }
 
 /* The list scrolls below the video, so the video and the card of its event stay in view. */
-@media (width > 56rem) {
+@media (width > 62rem) {
   aside > section { display: flex; flex-direction: column; max-height: calc(100% - 2.25rem); }
   aside > section > * { flex: none; }
   aside > section > :last-child { flex: 0 1 auto; min-height: 10rem; overflow-y: auto; scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
@@ -365,7 +367,7 @@ li:has(.casts :nth-child(2)) > .time + .event small { display: block; margin: 0;
   #status { width: .75rem; overflow: hidden; }
 }
 /* A narrow window puts the recording below the match, and both scroll together. */
-@media (max-width: 56rem) {
+@media (max-width: 62rem) {
   #views[data-view="match"] { display: block; overflow-y: auto; scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
   #views[data-view="match"] > * { overflow: visible; }
 }

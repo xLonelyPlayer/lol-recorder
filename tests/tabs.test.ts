@@ -15,10 +15,16 @@ test('opens each tab once, a new match at the right end', () => {
 })
 
 test('closing shows the right neighbour, else the left one', () => {
-  assert.equal(afterClosing(tabs, 'a'), 'b')
-  assert.equal(afterClosing(tabs, 'b'), 'a')
-  assert.equal(afterClosing(tabs, 'history'), 'a')
-  assert.equal(afterClosing({ hasHistory: true, matches: [] }, 'history'), '')
+  const shown = toShownTabs(tabs, rows, 'a')
+  assert.equal(afterClosing(shown, 'a'), 'b')
+  assert.equal(afterClosing(shown, 'b'), 'a')
+  assert.equal(afterClosing(shown, 'history'), 'a')
+  assert.equal(afterClosing(toShownTabs({ hasHistory: true, matches: [] }, [], 'history'), 'history'), '')
+})
+
+test('closing never shows a tab that is hidden, because its game is not in the list', () => {
+  const withHidden = { hasHistory: true, matches: [empty('gone'), empty('b')] }
+  assert.equal(afterClosing(toShownTabs(withHidden, rows, 'b'), 'b'), 'history')
 })
 
 test('closes a match and the match history, never the profile', () => {
