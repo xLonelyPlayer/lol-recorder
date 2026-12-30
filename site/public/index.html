@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LoL recorder: your League games with every fight marked</title>
+  <meta name="description" content="Records your League of Legends games on your PC and marks your kills, deaths, assists and objectives in the video. Free and open source, without Overwolf and without ads.">
+  <meta name="theme-color" content="#16262c">
+  <link rel="canonical" href="https://lol.narloch.com.br/">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lol.narloch.com.br/">
+  <meta property="og:title" content="LoL recorder">
+  <meta property="og:description" content="Records your League games and marks every fight. Free and open source.">
+  <meta property="og:image" content="https://lol.narloch.com.br/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/timeline.js"></script>
+</head>
+<body>
+  <header class="dark">
+    <nav aria-label="Page">
+      <a class="name" href="/"><img src="/icon.svg" alt="" width="32" height="32">LoL recorder</a>
+      <a href="#setup">Set it up</a>
+      <a href="https://github.com/xLonelyPlayer/lol-recorder">GitHub</a>
+    </nav>
+
+    <div class="hero">
+      <div class="pitch">
+        <h1>Records your League games and marks every fight</h1>
+        <p>LoL recorder films each game on your PC and marks your kills, deaths, assists and objectives in the video. Click a mark to watch that moment again.</p>
+        <p class="actions">
+          <a class="button" href="#setup">Set it up</a>
+          <a href="https://github.com/xLonelyPlayer/lol-recorder">See the code on GitHub</a>
+        </p>
+        <p class="quiet">Free and open source. No Overwolf, no ads, no account.</p>
+      </div>
+      <figure>
+        <img id="still" src="/stills/09.webp" alt="The moment of the chosen mark in the recording" width="1120" height="630" fetchpriority="high">
+        <figcaption id="event" role="status">
+          <strong data-kind="kill">Killed Kayn</strong>
+          <span>14:31. The app plays 14:16 to 14:59.</span>
+          <span>Damage to Kayn: Senna 603, you 560, Fiddlesticks 422</span>
+        </figcaption>
+      </figure>
+    </div>
+
+    <div id="timeline">
+      <fieldset>
+        <legend>Marks of a real ranked game, 28 minutes long</legend>
+      </fieldset>
+    </div>
+    <div class="key">
+      <p>Every mark of one real ranked game. Pick one.</p>
+      <ul>
+        <li data-kind="kill">Kill</li>
+        <li data-kind="assist">Assist</li>
+        <li data-kind="objective">Objective</li>
+        <li data-kind="death">Death</li>
+      </ul>
+    </div>
+  </header>
+
+  <main>
+    <section class="wide">
+      <h2>Video, events and damage in one window</h2>
+      <p>The list and the timeline follow the video. A card shows the damage behind the fight that plays, and which summoner spells and ultimates you used.</p>
+      <a href="/video.webp"><img src="/video.webp" alt="A match in the app: the recording fills the window, with the timeline below it and all events in a list on the right" width="2160" height="1350" loading="lazy"></a>
+    </section>
+
+    <section class="pair">
+      <div>
+        <h2>The whole match beside it</h2>
+        <p>KDA, items, runes, gold and CS for all ten players, minute by minute. Open a kill to see who did the damage, spell by spell.</p>
+        <p>Your last 20 matches show up too, even if you didn't record them.</p>
+      </div>
+      <a href="/match.webp"><img src="/match.webp" alt="The overview of a match: numbers, items, graphs and runes above the tables of both teams, and an opened kill with its damage" width="2160" height="1350" loading="lazy"></a>
+    </section>
+
+    <section class="pair turned">
+      <div>
+        <h2>A match history that stays</h2>
+        <p>Filter your games by date and group them by day, week or month, with wins and losses for each group.</p>
+        <p>When the videos reach the size you allow, the oldest ones are deleted. The numbers stay, and so does every game you keep.</p>
+      </div>
+      <a href="/history.webp"><img src="/history.webp" alt="The match history grouped by day, with result, KDA, CS, gold and length of each game" width="2160" height="1350" loading="lazy"></a>
+    </section>
+
+    <section class="facts">
+      <div>
+        <h2>It stays on your PC</h2>
+        <p>Videos and match data go into a folder that you choose. Nothing is uploaded. If you add a Riot API key, the app sends that key and the ID of each match to Riot, and nothing else.</p>
+      </div>
+      <div>
+        <h2>It stays out of the game</h2>
+        <p>The app reads the local APIs that Riot provides and records the game window. It never touches the game's memory and shows nothing in the game.</p>
+      </div>
+      <div>
+        <h2>Damage needs your own key</h2>
+        <p>Only Riot's web API knows the damage behind a kill, so that part needs your own Riot API key and an account on a server in the Americas. Everything else works without a key.</p>
+      </div>
+    </section>
+
+    <section id="setup">
+      <div>
+        <h2>Set it up</h2>
+        <p>There is no installer yet, so you need a terminal. You also need Windows, an NVIDIA graphics card, <a href="https://git-scm.com/downloads/win">Git</a>, and <a href="https://nodejs.org/">Node</a> 24 or newer.</p>
+        <p>Videos go to <code>E:\lol-recorder</code>. To use another drive, save this as <code>config.json</code> in the app's folder before the first start:</p>
+        <pre><code>{ "dataDir": "D:\\lol-recorder" }</code></pre>
+        <p><a href="https://github.com/xLonelyPlayer/lol-recorder#setup">Read the full guide on GitHub</a></p>
+      </div>
+      <ol>
+        <li>
+          <p>Get the code and open its folder.</p>
+          <pre><code>git clone https://github.com/xLonelyPlayer/lol-recorder.git
+cd lol-recorder</code></pre>
+        </li>
+        <li><p>Download <code>OBS-Studio-33.0.3-Windows-x64.zip</code> from the <a href="https://github.com/obsproject/obs-studio/releases/tag/33.0.3">OBS releases</a> and extract it to <code>vendor\obs</code>. It stays separate from any OBS you already have.</p></li>
+        <li>
+          <p>Install the app window. This takes about 370 MB.</p>
+          <pre><code>npm install</code></pre>
+        </li>
+        <li>
+          <p>Add the app to the Start menu.</p>
+          <pre><code>powershell -ExecutionPolicy Bypass -File scripts\install-app.ps1</code></pre>
+        </li>
+        <li><p>Set League to borderless or windowed mode. Exclusive fullscreen gives a black picture.</p></li>
+        <li><p>Open "LoL recorder" from the Start menu and play. If Windows asks whether OBS may accept connections from networks, refuse.</p></li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="dark">
+    <p>LoL recorder isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
+    <p>The player names on this page are made up. The code is free to use under the <a href="https://github.com/xLonelyPlayer/lol-recorder/blob/main/LICENSE">MIT license</a>.</p>
+  </footer>
+</body>
+</html>

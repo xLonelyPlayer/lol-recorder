@@ -1,0 +1,7 @@
+// The landing page. Cloudflare Workers Builds uses this folder as its root and deploys "public" after each push to main.
+{
+  "name": "lol-recorder",
+  "compatibility_date": "2026-12-30",
+  "assets": { "directory": "./public" },
+  "routes": [{ "pattern": "lol.narloch.com.br", "custom_domain": true }]
+}
