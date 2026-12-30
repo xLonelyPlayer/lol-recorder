@@ -10,15 +10,6 @@ const toKda = ({ kills, deaths, assists }) => `${kills}/${deaths}/${assists}`
 const toReadable = text => text.replace(/\d{4,}/g, digits => Number(digits).toLocaleString())
 const toRuneTexts = ({ values }) => values.map(({ label, value }) => `${label ? `${label}: ` : ''}${toReadable(value)}`)
 
-/** Round distance between grid lines, for about four lines. */
-const toStep = max => {
-  const rough = Math.max(1, max / 4)
-  const power = 10 ** Math.floor(Math.log10(rough))
-  return [1, 2, 2.5, 5, 10].map(factor => factor * power).find(step => step >= rough)
-}
-
-const range = (from, to, step) => Array.from({ length: Math.floor((to - from) / step + 1e-9) + 1 }, (_, i) => from + i * step)
-
 const toPath = (timesMs, values, max) => values.map((value, i) => `${i === 0 ? 'M' : 'L'}${timesMs[i] / timesMs.at(-1) * 1000},${1000 - value / max * 1000}`).join('')
 
 // --- Elements ---
@@ -30,18 +21,15 @@ const createLine = (path, className) => {
   return line
 }
 
-const createKey = (className, text) => element('span', { className: `key ${className}` }, text)
-
 /**
  * One value at each minute. The scale is the same for all players of the match, so switching players shows who had more.
  * My own line stays as a reference while another player is shown.
+ * There is no axis: the card has the totals, and pointing at the graph shows the value and the time.
  */
 const createChart = ({ title, className, timesMs, valuesOf, player, me, players }) => {
   const values = valuesOf(player)
   const reference = player.isMe || !me ? null : valuesOf(me)
-  const highest = Math.max(1, ...players.flatMap(valuesOf))
-  const step = toStep(highest)
-  const max = Math.ceil(highest / step) * step
+  const max = Math.max(1, ...players.flatMap(valuesOf))
   const endMs = timesMs.at(-1)
 
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -50,27 +38,16 @@ const createChart = ({ title, className, timesMs, valuesOf, player, me, players 
   svg.setAttribute('aria-hidden', 'true')
   svg.append(...(reference ? [createLine(toPath(timesMs, reference, max), 'reference')] : []), createLine(toPath(timesMs, values, max), 'line'))
 
-  const grid = range(0, max, step).map(value => {
-    // The minutes below already show the zero.
-    const line = element('span', { className: 'grid' }, value === 0 ? '' : value >= 1000 ? `${(value / 1000).toLocaleString()}k` : String(value))
-    line.style.bottom = toPercent(value, max)
-    return line
-  })
-  const minuteStep = endMs > 40 * 60000 ? 10 : 5
-  const minutes = range(0, endMs / 60000, minuteStep).map(minute => {
-    const label = element('span', {}, String(minute))
-    label.style.left = toPercent(minute * 60000, endMs)
-    return label
-  })
-
   const crosshair = element('span', { className: 'crosshair', hidden: true })
   const dot = element('span', { className: 'dot', hidden: true })
   const readout = element('output', {})
   const show = index => {
     const isEnd = index === null
     const i = isEnd ? values.length - 1 : index
-    const gained = i > 0 && !isEnd ? `, +${toCount(values[i] - values[i - 1])} in this minute` : ''
-    readout.replaceChildren(element('strong', {}, toCount(values[i])), ` at ${toClock(timesMs[i])}${gained}${reference ? `, you ${toCount(reference[i])}` : ''}`)
+    const gained = i > 0 ? `, +${toCount(values[i] - values[i - 1])} this minute` : ''
+    readout.replaceChildren(
+      element('span', {}, ...(isEnd ? [] : [element('strong', {}, toCount(values[i])), ` at ${toClock(timesMs[i])}${gained}`])),
+      ...(reference ? [element('span', { className: 'reference-key' }, `you ${toCount(reference[i])}`)] : []))
     crosshair.hidden = dot.hidden = isEnd
     crosshair.style.left = dot.style.left = toPercent(timesMs[i], endMs)
     dot.style.bottom = toPercent(values[i], max)
@@ -94,15 +71,11 @@ const createChart = ({ title, className, timesMs, valuesOf, player, me, players 
       event.preventDefault()
       move(Math.min(values.length - 1, Math.max(0, (shown ?? (change < 0 ? values.length : -1)) + change)))
     },
-  }, ...grid, svg, crosshair, dot)
+  }, svg, crosshair, dot)
 
   return element('figure', { className: `chart ${className}` },
-    element('figcaption', {},
-      element('h2', {}, title),
-      readout,
-      ...(reference ? [element('span', { className: 'keys' }, createKey('line', player.champion), createKey('reference', `${me.champion} (you)`))] : [])),
-    plot,
-    element('div', { className: 'minutes' }, ...minutes))
+    element('figcaption', {}, element('h2', {}, title), readout),
+    plot)
 }
 
 const createFact = (name, value, detail) => element('div', {}, element('dt', {}, name), element('dd', {}, element('strong', {}, value), ...(detail ? [` ${detail}`] : [])))
@@ -113,8 +86,8 @@ const createResult = (result, text) => {
   return shown
 }
 
-/** The large card at the top: one player with all numbers. */
-const createCard = (row, player, team, me, onSelect) => {
+/** The large card at the top: one player with all numbers, and `details` in one row below them. */
+const createCard = (row, player, team, me, onSelect, details) => {
   const result = row.result === 'remake' ? 'remake' : team.isWin ? 'win' : 'loss'
   return element('section', { className: 'card', id: 'card' },
     createPicture('champion', { id: player.championId, name: player.champion }),
@@ -127,25 +100,24 @@ const createCard = (row, player, team, me, onSelect) => {
     element('div', { className: 'score' },
       element('strong', {}, toKda(player)),
       element('span', {}, `${toRatio(player, ' KDA')}, in ${Math.round(player.killShare * 100)}% of team kills`)),
-    element('div', { className: 'gear' },
-      ...player.spells.map(spell => createIcon('spell', spell, { isFocusable: true })),
-      element('span', { className: 'gap' }),
-      ...player.items.map(item => createIcon('item', item, { isFocusable: true }))),
     element('dl', { className: 'facts' },
       createFact('CS', toCount(player.cs), `${toRate(player.csPerMinute)} per minute`),
       createFact('Gold', toCount(player.gold), `${toCount(player.goldPerMinute)} per minute`),
       createFact('Damage to champions', toCount(player.damage)),
       createFact('Damage taken', toCount(player.damageTaken)),
       createFact('Vision score', toCount(player.vision)),
-      createFact('Level', toCount(player.level))))
+      createFact('Level', toCount(player.level))),
+    element('div', { className: 'details' }, ...details))
 }
 
-/** All runes of the player in the card, with what each one did. */
-const createRunes = player => element('section', { className: 'runes' },
-  element('h2', {}, 'Runes'),
-  element('ul', {}, ...player.runes.map(rune => element('li', {},
-    createIcon('rune', rune, { results: toRuneTexts(rune), isFocusable: true }),
-    element('div', {}, element('strong', {}, rune.name), ...toRuneTexts(rune).map(text => element('span', { className: 'quiet' }, text)))))))
+const createGear = player => element('div', { className: 'gear' },
+  ...player.spells.map(spell => createIcon('spell', spell, { isFocusable: true })),
+  element('span', { className: 'gap' }),
+  ...player.items.map(item => createIcon('item', item, { isFocusable: true })))
+
+/** The first tree above the second one. What each rune did is in its box, and in the table of all players. */
+const createRunes = player => element('div', { className: 'runes', role: 'group', ariaLabel: 'Runes' },
+  ...player.runes.map(rune => createIcon('rune', rune, { results: toRuneTexts(rune), isFocusable: true })))
 
 const createPlayerName = player => element('span', {}, element('strong', {}, player.champion), element('small', {}, player.isMe ? 'You' : player.name))
 
@@ -202,14 +174,16 @@ export const createMatch = ({ row, match }, selectedId, onSelect) => {
   const teams = match.teams.toSorted((a, b) => Number(b === (me && teamOf(me))) - Number(a === (me && teamOf(me))))
   const shared = { timesMs: match.timesMs, player, me, players }
   return [
-    createCard(row, player, teamOf(player), me, onSelect),
-    match.timesMs.length > 1
-      ? element('div', { className: 'charts' },
-        createChart({ ...shared, title: 'Gold', className: 'gold-chart', valuesOf: known => known.goldAt }),
-        createChart({ ...shared, title: 'CS', className: 'cs-chart', valuesOf: known => known.csAt }))
-      : element('p', { className: 'quiet' }, 'No graphs yet. League sends them after the match, while the League client is open.'),
-    // Some modes have no runes.
-    ...(player.runes.length > 0 ? [createRunes(player)] : []),
+    createCard(row, player, teamOf(player), me, onSelect, [
+      createGear(player),
+      match.timesMs.length > 1
+        ? element('div', { className: 'charts' },
+          createChart({ ...shared, title: 'Gold', className: 'gold-chart', valuesOf: known => known.goldAt }),
+          createChart({ ...shared, title: 'CS', className: 'cs-chart', valuesOf: known => known.csAt }))
+        : element('p', { className: 'charts quiet' }, 'No graphs yet. League sends them after the match, while the League client is open.'),
+      // Some modes have no runes.
+      ...(player.runes.length > 0 ? [createRunes(player)] : []),
+    ]),
     ...teams.map(team => createTeam(team, row, me !== undefined && team === teamOf(me), player.id, onSelect)),
     ...(players.some(known => known.runes.length > 0) ? [createRuneTable(teams, player.id, onSelect)] : []),
     tooltip,
