@@ -1,5 +1,7 @@
 # LoL recorder
 
+English | [Português (Brasil)](README.pt-BR.md) | [Español](README.es.md)
+
 Records every League of Legends game on this PC and marks your fights in the video. No Overwolf, no ads. Nothing leaves the PC, unless you add a Riot API key to see the damage in fights.
 
 - Starts OBS when the League client opens, records each game from start to end, and closes OBS after the client closes.
@@ -121,6 +123,8 @@ An own ultimate with a cooldown below about 25 seconds is missing, because champ
 ## Development
 
 `npm test` runs the tests, `npm run check` checks the types. There is no build step. Electron is the only runtime package. Its version is fixed, because Smart App Control judges each new version again. It runs `src/window/main.ts`, and the recorder itself stays a Node program. Logic is in `src/calc` as pure functions, everything that touches the outside is in `src/io`.
+
+This README is the reference. A change here also has to go into `README.pt-BR.md` and `README.es.md`.
 
 ## License
 
