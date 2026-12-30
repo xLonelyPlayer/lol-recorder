@@ -89,3 +89,14 @@ test('log lines are appended with a time', async t => {
   assert.equal(lines.length, 2)
   assert.match(lines[1]!, /^\d{4}-\d\d-\d\dT.* second$/)
 })
+
+test('keeps the profile, and a broken file counts as none', async t => {
+  const dataDir = await temporaryFolder(t)
+  const store = createStore(dataDir)
+  assert.equal(await store.readProfile(), null)
+  const profile = { savedAt: 1, summoner: { gameName: 'Tester' }, look: null, ranked: {}, mastery: [] }
+  await store.saveProfile(profile)
+  assert.deepEqual(await store.readProfile(), profile)
+  await writeFile(join(dataDir, 'profile.json'), '{ broken')
+  assert.equal(await store.readProfile(), null)
+})

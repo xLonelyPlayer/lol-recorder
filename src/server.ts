@@ -8,11 +8,12 @@ import { cutLength, withCutTimes } from './calc/clips.ts'
 import { describeFights, type Fight } from './calc/fights.ts'
 import { championsByPlayer, type Names, type StoredMatch } from './calc/history.ts'
 import { describeMatch, iconKinds } from './calc/match.ts'
+import { describeProfile } from './calc/profile.ts'
 import { parseRange } from './calc/range.ts'
 import { isRecordId, videoName } from './calc/record.ts'
 import type { Settings } from './data/defaults.ts'
 import type { GameRecord } from './data/types.ts'
-import { iconFile, readNames, readRows, readThings } from './history.ts'
+import { iconFile, profilePictureFile, profilePictures, readNames, readRows, readThings } from './history.ts'
 import type { Store } from './io/store.ts'
 import type { Status } from './recorder.ts'
 import type { Storage } from './storage.ts'
@@ -146,6 +147,10 @@ export const createPageServer = ({ store, storage, settings, allObjectives, stat
     if (path === '/api/status') return sendJson(response, status())
     if (path === '/api/settings') return sendJson(response, await storage.describe())
     if (path === '/api/games') return sendJson(response, await readRows(store))
+    if (path === '/api/profile') {
+      const [saved, matches, rows, names] = await Promise.all([store.readProfile(), store.readMatches(), readRows(store), readNames(store)])
+      return sendJson(response, describeProfile(saved, matches, rows, names))
+    }
     if (area === 'api' && second === 'games' && fourth === undefined) {
       const game = await describeGame(third)
       return game ? sendJson(response, game) : send(response, 404, 'No such game')
@@ -155,6 +160,12 @@ export const createPageServer = ({ store, storage, settings, allObjectives, stat
     if (kind) {
       const icon = await store.readAsset(iconFile(kind, Number(iconId)))
       return icon ? send(response, 200, icon, 'image/png') : send(response, 404, 'No such icon')
+    }
+    const [, pictureKind, pictureId] = /^\/assets\/([\w-]+)\/(\d+)\.jpg$/.exec(path) ?? []
+    const picture = profilePictures.find(known => known === pictureKind)
+    if (picture) {
+      const content = await store.readAsset(profilePictureFile(picture, Number(pictureId)))
+      return content ? send(response, 200, content, 'image/jpeg') : send(response, 404, 'No such picture')
     }
     if (area === 'video' && fourth === undefined && isRecordId(second) && /^\d+$/.test(third)) {
       return sendVideo(request, response, join(store.folder(second), videoName(Number(third))))

@@ -7,6 +7,7 @@ import { isRecordId, isVideoName } from '../calc/record.ts'
 import { withDefaults } from '../calc/settings.ts'
 import type { StorageSettings } from '../calc/storage.ts'
 import type { StoredMatch } from '../calc/history.ts'
+import type { SavedProfile } from '../calc/profile.ts'
 import { defaults, type Settings } from '../data/defaults.ts'
 import type { Clip, GameRecord } from '../data/types.ts'
 import { cutVideo } from './cut.ts'
@@ -37,6 +38,9 @@ export type Store = {
   readDamage(gameId: number): Promise<unknown | null>
   saveDamage(gameId: number, timeline: unknown): Promise<void>
   listDamage(): Promise<ReadonlySet<number>>
+  /** What the League client said about the account that was signed in last. Null when it is not there yet. */
+  readProfile(): Promise<SavedProfile | null>
+  saveProfile(profile: SavedProfile): Promise<void>
   /** Names and pictures from the League client. Null when it is not there yet. */
   readAsset(name: string): Promise<Buffer | null>
   saveAsset(name: string, content: Uint8Array): Promise<void>
@@ -95,6 +99,7 @@ export const createStore = (dataDir: string, recordingsDirs: () => readonly stri
   const timelines = createGameFiles(join(dataDir, 'timelines'))
   const damage = createGameFiles(join(dataDir, 'damage'))
   const assetsDir = join(dataDir, 'assets')
+  const profileFile = join(dataDir, 'profile.json')
   const queues = new Map<string, Promise<unknown>>()
   /** A match never changes, so each file is read once. */
   const matchCache = new Map<string, StoredMatch>()
@@ -188,6 +193,11 @@ export const createStore = (dataDir: string, recordingsDirs: () => readonly stri
     readDamage: damage.read,
     saveDamage: damage.save,
     listDamage: damage.list,
+    readProfile: () => readFile(profileFile, 'utf8').then(JSON.parse).catch(() => null),
+    saveProfile: async profile => {
+      await mkdir(dataDir, { recursive: true })
+      await replaceFile(profileFile, JSON.stringify(profile))
+    },
     readAsset: name => readFile(join(assetsDir, name)).catch(error => {
       if (errorCode(error) === 'ENOENT') return null
       throw error
