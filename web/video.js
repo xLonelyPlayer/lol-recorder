@@ -1,6 +1,6 @@
 import { readCasts } from './casts.js'
 import { $, createUsedSpell, element, toClock, toPercent } from './elements.js'
-import { createFight } from './fights.js'
+import { createDamageSummary, createFight } from './fights.js'
 
 // --- Calculations ---
 
@@ -28,6 +28,18 @@ const toVideoPath = (recordId, { part, bytes }) => `/video/${recordId}/${part}?b
 const ofPart = (bookmarks, { part }) => bookmarks.filter(bookmark => bookmark.part === part)
 
 const flag = 'not assisted'
+
+/**
+ * The event that the video shows: the nearest one of the group that plays. The next one takes over halfway between the
+ * two, or at once when both happen together. Between two groups it is the next event, which does not play yet. Null after the last one.
+ */
+export const findCurrent = (bookmarks, ms) => {
+  const bookmark = bookmarks.find(({ endMs }) => ms < endMs)
+  if (!bookmark) return null
+  const { startMs, tags } = bookmark
+  const tag = tags.findLast((tag, i) => i === 0 || ms >= (tags[i - 1].atMs + tag.atMs) / 2)
+  return { bookmark, tag, isPlaying: ms >= startMs }
+}
 
 // --- Actions ---
 
@@ -86,6 +98,59 @@ const createCasts = (casts, spells, { endMs }) => element('div', { className: 'c
   return element('button', { type: 'button', ariaLabel: text, onclick: playMoment(Math.max(0, atMs - 2000), endMs) }, createUsedSpell(spell, text))
 }))
 
+/** The event that plays, or the next one. The spells are copies of the pictures in the list. */
+const createCurrent = ({ bookmark, tag, isPlaying }, spells) => {
+  const name = element('button', { type: 'button', title: 'Play this event' }, tag.label)
+  name.dataset.kind = tag.notAssisted ? 'notAssisted' : tag.kind
+  return [
+    element('p', { className: 'quiet' }, isPlaying ? toClock(tag.atMs) : `Next at ${toClock(bookmark.startMs)}`,
+      element('span', { className: 'used' }, ...spells.map(picture => picture.cloneNode(true)))),
+    element('p', { className: 'name' }, name, ...(tag.notAssisted ? [element('small', {}, flag)] : []), ...(tag.fight?.isDuel ? [element('small', {}, '1v1')] : [])),
+    ...(tag.fight ? createDamageSummary(tag.fight) : []),
+  ]
+}
+
+const showCard = (card, current, spells) => {
+  const isFocused = card.contains(document.activeElement)
+  card.dataset.playing = String(current?.isPlaying ?? false)
+  // The name is a button for the keyboard, and its click arrives here too.
+  card.onclick = current && playMoment(current.tag.startMs, current.bookmark.endMs)
+  card.replaceChildren(...(current ? createCurrent(current, spells) : [element('p', { className: 'quiet' }, 'No more events in this video.')]))
+  if (isFocused) card.querySelector('button')?.focus({ preventScroll: true })
+}
+
+/** Scrolls only the list, and only when the line is out of view. A list without a scrollbar of its own stays where it is. */
+const revealLine = (list, line) => {
+  const [seen, wanted] = [list, line].map(one => one.getBoundingClientRect())
+  if (wanted.top >= seen.top && wanted.bottom <= seen.bottom) return
+  list.scrollTo({ top: list.scrollTop + wanted.top - seen.top - (seen.height - wanted.height) / 2, behavior: 'smooth' })
+}
+
+/** Keeps the playhead, the highlighted event and the card with the video. Newer marks need a new call. */
+const followVideo = (section, bookmarks, durationMs) => {
+  const [video, playhead, card] = ['video', '.playhead', '.now'].map(name => section.querySelector(name))
+  const list = section.lastElementChild
+  const tags = bookmarks.flatMap(bookmark => bookmark.tags)
+  const [lines, markers] = [list.querySelectorAll('.event, .fight > summary'), section.querySelectorAll('.marker')]
+  let shown = ''
+  card.hidden = tags.length === 0
+  video.ontimeupdate = () => {
+    const ms = video.currentTime * 1000
+    playhead.style.left = toPercent(ms, durationMs)
+    const current = findCurrent(bookmarks, ms)
+    const index = tags.indexOf(current?.tag)
+    const spells = [...list.children[bookmarks.indexOf(current?.bookmark)]?.querySelectorAll('.casts .picture') ?? []]
+    const next = JSON.stringify([index, current?.isPlaying, spells.length])
+    if (next === shown) return
+    shown = next
+    const isCurrent = i => current?.isPlaying === true && i === index
+    for (const all of [lines, markers]) all.forEach((one, i) => { one.ariaCurrent = isCurrent(i) ? 'true' : null })
+    showCard(card, current, spells)
+    if (current?.isPlaying) revealLine(list, lines[index])
+  }
+  video.ontimeupdate()
+}
+
 /** The playhead is handed in, because it stays when newer marks come. */
 const createMarks = (bookmarks, durationMs, playhead) => {
   const ranges = bookmarks.map(({ startMs, endMs }) => {
@@ -106,14 +171,14 @@ const createMarks = (bookmarks, durationMs, playhead) => {
 
 const createPart = (recordId, { part, durationMs, bytes }, bookmarks, showNumber) => {
   const video = element('video', { controls: true, preload: 'metadata', src: toVideoPath(recordId, { part, bytes }) })
-  const playhead = element('span', { className: 'playhead' })
-  video.ontimeupdate = () => { playhead.style.left = toPercent(video.currentTime * 1000, durationMs) }
-
-  return element('section', { id: `part-${part}` },
+  const section = element('section', { id: `part-${part}` },
     ...(showNumber ? [element('h2', {}, `Part ${part}`)] : []),
     video,
-    element('div', { className: 'timeline' }, ...createMarks(bookmarks, durationMs, playhead)),
+    element('div', { className: 'now' }),
+    element('div', { className: 'timeline' }, ...createMarks(bookmarks, durationMs, element('span', { className: 'playhead' }))),
     createList(bookmarks))
+  followVideo(section, bookmarks, durationMs)
+  return section
 }
 
 /** The size is kept on the page, not in the button, so it stays when the recording is drawn again. */
@@ -122,6 +187,11 @@ const createSizeButton = () => {
   const button = element('button', { type: 'button', className: 'small size', onclick: () => {
     document.body.classList.toggle('big-video')
     button.textContent = toText()
+    // The list has another height now.
+    document.querySelectorAll('#recording .bookmarks').forEach(list => {
+      const line = list.querySelector('[aria-current]')
+      if (line) revealLine(list, line)
+    })
   } }, toText())
   return button
 }
@@ -132,6 +202,7 @@ export const updateMarks = ({ parts, bookmarks }) => parts.forEach(part => {
   const [timeline, playhead] = ['.timeline', '.playhead'].map(name => section.querySelector(name))
   timeline.replaceChildren(...createMarks(ofPart(bookmarks, part), part.durationMs, playhead))
   section.lastElementChild.replaceWith(createList(ofPart(bookmarks, part)))
+  followVideo(section, ofPart(bookmarks, part), part.durationMs)
 })
 
 /** Adds my spells to the lists on the page. It stops when a list leaves the page, because another game or a newer list took its place. */
@@ -144,7 +215,10 @@ export const showCasts = async ({ row, finished, parts, bookmarks, match }) => {
     list.ariaBusy = 'true'
     const groups = ofPart(bookmarks, part)
     await readCasts(toVideoPath(row.recordId, part), groups, {
-      show: (casts, index) => list.children[index].append(createCasts(casts, spells, groups[index])),
+      show: (casts, index) => {
+        list.children[index].append(createCasts(casts, spells, groups[index]))
+        list.closest('section')?.querySelector('video').ontimeupdate() // the card shows them too, also while the video is paused
+      },
       isWanted: () => list.isConnected,
     }).finally(() => { list.ariaBusy = null })
   }

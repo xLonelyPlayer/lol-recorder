@@ -35,6 +35,14 @@ const createSpells = spells => element('table', {},
     ...amounts.map(([kind]) => createAmount(spell[kind], kind)),
     element('td', {}, toCount(spell.total))))))
 
+/** Both directions of the damage in short: who did most of it, or got it. The list has the rest. */
+export const createDamageSummary = fight => toSides(fight).flatMap(({ title, total, groups }) => [
+  element('p', {}, title, element('span', { className: 'total' }, toCount(total))),
+  element('p', { className: 'shares' },
+    ...groups.slice(0, 4).map(({ championId, name, total }) => element('span', { title: name }, championId === null ? `${name} ` : createPicture('champion', { id: championId, name }), toCount(total))),
+    ...(groups.length > 4 ? [`+${groups.length - 4}`] : [])),
+])
+
 /** One line for each player, turret, minion or monster. It opens to show the spells. `used` are pictures of the ones to point out. */
 const createGroup = ({ championId, name, isMe, total, spells }, used) => element('details', { className: 'damage' },
   element('summary', {}, createPicture('champion', { id: championId }), isMe ? `${name} (you) ` : `${name} `, ...used, element('span', {}, toCount(total))),
