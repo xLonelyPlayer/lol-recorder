@@ -120,3 +120,7 @@ An own ultimate with a cooldown below about 25 seconds is missing, because champ
 ## Development
 
 `npm test` runs the tests, `npm run check` checks the types. There is no build step. Electron is the only runtime package. Its version is fixed, because Smart App Control judges each new version again. It runs `src/window/main.ts`, and the recorder itself stays a Node program. Logic is in `src/calc` as pure functions, everything that touches the outside is in `src/io`.
+
+## License
+
+[MIT](LICENSE)
