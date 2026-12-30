@@ -32,6 +32,9 @@ body { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); 
 /* Its row is named, because the notices above it are not there most of the time. */
 #views { grid-row: 3; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 #views[data-view="match"] { grid-template-columns: minmax(0, 1fr) 23rem; }
+/* Riot asks for this notice where players see it, so the first tab always shows it. Other views need the room. */
+#legal { grid-row: 4; padding: .5rem 1.75rem; border-top: 1px solid var(--line); font-size: .8125rem; }
+body:not(:has(#views[data-view="profile"])) #legal { display: none; }
 main, aside { overflow-y: auto; scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
 
 /* The title bar of the window. The buttons of Windows are on its right end, see src/window/main.ts. In a browser it is a normal first row. */
