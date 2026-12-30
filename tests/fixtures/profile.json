@@ -1,0 +1,19 @@
+{
+  "summoner": { "puuid": "puuid-0", "gameName": "Tester", "tagLine": "br1", "summonerLevel": 304, "percentCompleteForNextLevel": 81, "profileIconId": 505 },
+  "look": { "backgroundSkinId": 254048, "backgroundSkinAugments": "" },
+  "ranked": {
+    "queueMap": {
+      "RANKED_FLEX_SR": { "queueType": "RANKED_FLEX_SR", "tier": "PLATINUM", "division": "III", "leaguePoints": 20, "wins": 11, "losses": 10, "isProvisional": false, "provisionalGamesRemaining": 0 },
+      "RANKED_SOLO_5x5": { "queueType": "RANKED_SOLO_5x5", "tier": "EMERALD", "division": "I", "leaguePoints": 96, "wins": 189, "losses": 179, "isProvisional": false, "provisionalGamesRemaining": 0 }
+    }
+  },
+  "mastery": [
+    { "championId": 9, "championLevel": 5, "championPoints": 30000 },
+    { "championId": 163, "championLevel": 13, "championPoints": 156065 },
+    { "championId": 9999, "championLevel": 8, "championPoints": 90000 },
+    { "championId": 432, "championLevel": 7, "championPoints": 60000 },
+    { "championId": 1, "championLevel": 1, "championPoints": 100 },
+    { "championId": 2, "championLevel": 4, "championPoints": 20000 },
+    { "championId": 3, "championLevel": 2, "championPoints": 500 }
+  ]
+}
