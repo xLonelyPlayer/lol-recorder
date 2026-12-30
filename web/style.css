@@ -160,6 +160,7 @@ h2 { font-size: 1.125rem; font-weight: 600; }
 .who p { font-size: .9375rem; }
 .score { text-align: right; color: var(--quiet); }
 .score strong { display: block; font-size: 2.5rem; font-stretch: 75%; line-height: 1.1; color: var(--text); }
+.score .small { display: block; margin: .25rem 0 0 auto; }
 .facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
 .facts > div { flex: auto; }
 dt, dd { color: var(--quiet); font-size: .9375rem; }
@@ -171,13 +172,26 @@ dd strong { font-size: 1.25rem; color: var(--text); font-variant-numeric: tabula
 .gear { grid-template-rows: repeat(2, var(--icon)); grid-auto-flow: column; }
 .gear .gap { grid-row: span 2; width: .25rem; }
 .runes { grid-template-columns: repeat(4, var(--icon)); }
-:is(.gear, .runes) .picture { width: var(--icon); height: var(--icon); }
+.details .picture { width: var(--icon); height: var(--icon); }
 .picture.rune { border-radius: 50%; }
 .charts { flex: 1; min-width: 0; }
 div.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
 @container (max-width: 52rem) {
   .charts { order: 1; flex-basis: 100%; }
 }
+
+/* With details, items, graphs and runes are rows of the card itself. The items stay above the numbers. */
+.expanded .details { display: contents; --icon: 2.75rem; }
+.expanded .details > * { grid-column: 1 / -1; }
+.expanded :is(.facts, .charts, .rune-list) { order: 1; }
+.expanded .gear { display: flex; flex-wrap: wrap; }
+.expanded .chart { grid-template-rows: auto 9.5rem auto; height: auto; }
+.expanded figcaption h2 { font-size: 1.125rem; }
+.rune-list ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem 1.25rem; margin-top: .5rem; }
+.rune-list li { display: flex; gap: .75rem; }
+.rune-list strong, .rune-list div > span { display: block; line-height: 1.35; }
+.rune-list strong { font-weight: 600; }
+.rune-list div > span { font-size: .875rem; font-variant-numeric: tabular-nums; }
 
 /* Graphs */
 .chart { display: grid; grid-template: auto 1fr / minmax(0, 1fr); gap: .25rem; height: calc(2 * var(--icon) + .25rem); }
@@ -194,6 +208,11 @@ output strong { color: var(--text); }
 .plot path { fill: none; stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .line { stroke: var(--series); }
 .plot .reference { stroke: var(--quiet); stroke-dasharray: 4 4; }
+.grid { position: absolute; inset-inline: 0; height: 0; border-bottom: 1px solid var(--raised); font-size: .75rem; line-height: 0; color: var(--quiet); }
+.grid::first-line { line-height: 1.3; }
+.minutes { position: relative; height: 1.25rem; font-size: .75rem; color: var(--quiet); }
+.minutes span { position: absolute; transform: translateX(-50%); }
+.minutes span:first-child { transform: none; }
 .crosshair { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--quiet); pointer-events: none; }
 .dot { position: absolute; width: .625rem; height: .625rem; margin: 0 0 -.3125rem -.3125rem; border-radius: 50%; background: var(--series); box-shadow: 0 0 0 2px var(--ground); pointer-events: none; }
 
@@ -372,6 +391,7 @@ li:has(.casts :nth-child(2)) > .time + .event small { display: block; margin: 0;
   main { padding: 1rem; }
   .card { grid-template-columns: auto 1fr; }
   .score { grid-column: 1 / -1; text-align: left; }
+  .score .small { margin-left: 0; }
   main table { display: block; overflow-x: auto; }
   .big-video:has(video) section { grid-template: auto auto auto auto minmax(0, 1fr) / minmax(0, 1fr); }
   .big-video:has(video) video { grid-area: 2 / 1; }
