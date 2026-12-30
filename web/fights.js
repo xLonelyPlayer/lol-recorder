@@ -14,6 +14,27 @@ export const toSides = ({ victim, received, dealt }) => {
     .map(([title, groups, isByVictim]) => ({ title, total: toTotal(groups), groups, isByVictim }))
 }
 
+/** Two sides of the same damage: at my deaths, and at the deaths of others. For each opponent the larger one counts. */
+const toMyTotal = (atMine, atOthers) => {
+  const totalOf = (groups, opponent) => toTotal(groups.filter(({ name }) => name === opponent))
+  return [...new Set([...atMine, ...atOthers].map(({ name }) => name))]
+    .reduce((sum, opponent) => sum + Math.max(totalOf(atMine, opponent), totalOf(atOthers, opponent)), 0)
+}
+
+/**
+ * The damage that I did and took in a group of events. Null when Riot sent none.
+ * When an opponent and I both die, both deaths have the damage between us, so it must not be added up.
+ */
+export const toMyTotals = fights => {
+  if (fights.length === 0) return null
+  const [mine, others] = [true, false].map(isMe => fights.filter(({ victim }) => victim.isMe === isMe))
+  const withMe = side => others.flatMap(fight => fight[side].filter(({ isMe }) => isMe).map(({ total }) => ({ name: fight.victim.name, total })))
+  return {
+    dealt: toMyTotal(mine.flatMap(({ dealt }) => dealt), withMe('received')),
+    taken: toMyTotal(mine.flatMap(({ received }) => received), withMe('dealt')),
+  }
+}
+
 /** What the damage proves. Flash and other spells without damage leave no trace in Riot's data. */
 const provenSpells = [{ id: null, name: 'R' }, { id: 14, name: 'Ignite' }, { id: 11, name: 'Smite' }]
 export const toUsedSpells = groups => provenSpells.filter(({ name }) => groups.some(({ spells }) => spells.some(spell => spell.name === name)))
@@ -34,6 +55,10 @@ const createSpells = spells => element('table', {},
     element('th', { scope: 'row', title: spell.name === 'Other' ? 'Items, runes and everything else that Riot sends without a name' : '' }, spell.name),
     ...amounts.map(([kind]) => createAmount(spell[kind], kind)),
     element('td', {}, toCount(spell.total))))))
+
+/** My damage in a whole group of events, for the line above them. */
+export const createTotals = ({ dealt, taken }) => element('p', { className: 'totals', title: 'Your damage in this fight. Riot counts only damage around a death.' },
+  ...[[dealt, 'dealt'], [taken, 'taken']].map(([value, name]) => element('span', {}, element('strong', {}, toCount(value)), ` ${name}`)))
 
 /** Both directions of the damage in short: who did most of it, or got it. The list has the rest. */
 export const createDamageSummary = fight => toSides(fight).flatMap(({ title, total, groups }) => [
