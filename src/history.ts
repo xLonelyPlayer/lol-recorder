@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { isRiotTimeline } from './calc/fights.ts'
 import { gameIdsOf, isReadable, listRows, newMatchIds, parseNames, riotMatchesOf, type Names, type Row } from './calc/history.ts'
-import { hasFrames, iconsOf, parseThings, type Icon, type Things } from './calc/match.ts'
+import { hasFrames, iconPathOf, iconsOf, parseThings, type Icon, type Things } from './calc/match.ts'
 import { picturesOf, skinPathOf, type SavedProfile } from './calc/profile.ts'
 import type { Client } from './io/client.ts'
 import type { Riot } from './io/riot.ts'
@@ -44,6 +44,14 @@ export const readThings = async (store: Store): Promise<Things> => parseThings(a
 export const readRows = async (store: Store): Promise<readonly Row[]> => {
   const [matches, records, videos, names] = await Promise.all([store.readMatches(), store.readRecords(), store.listVideos(), readNames(store)])
   return listRows(matches, records, names, new Set(videos.map(video => video.id)))
+}
+
+/** A running game shows champions and items that no stored match has, so the page asks for their pictures one by one. Null when the client does not have it. */
+export const fetchIcon = async (client: Client, store: Store, kind: Icon['kind'], id: number): Promise<Uint8Array | null> => {
+  const path = iconPathOf(kind, id, await readThings(store))
+  const content = path ? await client.getFile(path) : null
+  if (content) await store.saveAsset(iconFile(kind, id), content)
+  return content
 }
 
 type Deps = { readonly client: Client; readonly riot: Riot; readonly store: Store; readonly wait?: (ms: number) => Promise<unknown>; readonly now?: () => number }

@@ -279,6 +279,13 @@ td small { font-size: .8125rem; color: var(--quiet); }
   th, td { padding-inline: .35rem; }
 }
 
+/* The running game */
+#live-view tbody tr { cursor: default; }
+#live-view tr[data-dead] > * { opacity: .5; }
+.player { display: flex; gap: .6rem; align-items: center; padding-left: .25rem; }
+.player > span:last-child { overflow: hidden; }
+.player > .picture { width: 2.25rem; height: 2.25rem; }
+
 /* Champion select */
 .draft { margin-bottom: 1.25rem; padding: 0 .5rem; }
 .draft h2 { margin-bottom: .35rem; font-size: 1rem; }

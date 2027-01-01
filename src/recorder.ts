@@ -29,6 +29,8 @@ export type Status = { readonly phase: SessionState['phase']; readonly warnings:
 export type Recorder = {
   tick(): Promise<void>
   status(): Status
+  /** The last answer of the running game, for the page. Null without a game. */
+  live(): unknown
   /** Ends a running recording and closes OBS. Must not run at the same time as a tick. */
   stop(): Promise<void>
 }
@@ -50,6 +52,7 @@ export const createRecorder = ({ game, client, obs, store, settings, cleanupLimi
   let current: GameRecord | null = null
   let progress = freshProgress(0)
   let savedDraft = ''
+  let liveBody: unknown = null
   const problems = new Map<Problem, string>()
 
   // A log that cannot be written must not stop a recording.
@@ -218,6 +221,7 @@ export const createRecorder = ({ game, client, obs, store, settings, cleanupLimi
       game.read(), obs.status(), client.isUp(), state.phase === 'clientOpen' ? store.freeBytes() : Infinity,
       state.phase === 'clientOpen' ? client.get('/lol-champ-select/v1/session') : null,
     ])
+    liveBody = answer.answers ? answer.body : null
     await attempt('draft', () => saveDraft(parseDraft(champSelect)))
     const snapshot = parseSnapshot(answer.body)
     const recordable = answer.answers && !isForeignGame(answer.body)
@@ -239,5 +243,5 @@ export const createRecorder = ({ game, client, obs, store, settings, cleanupLimi
     await attempt('command', () => obs.stop())
   }
 
-  return { tick, stop, status: () => ({ phase: state.phase, warnings: [...problems.values()] }) }
+  return { tick, stop, live: () => liveBody, status: () => ({ phase: state.phase, warnings: [...problems.values()] }) }
 }

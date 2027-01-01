@@ -1,6 +1,6 @@
 import { resultTexts } from './elements.js'
 
-// Calculations for the tabs. An address is what stands behind the # of the page: nothing for the profile, "history", or the key of a game.
+// Calculations for the tabs. An address is what stands behind the # of the page: nothing for the profile, "live" for the running game, "history", or the key of a game.
 // Tabs are { hasHistory, matches: [{ key, playerId, seconds }] }: the player in the card, null for me, and the position in each part of the video.
 
 export const noTabs = { hasHistory: false, matches: [] }
@@ -25,7 +25,7 @@ export const parseTabs = text => {
 
 /** The tabs with one for this address. */
 export const withTab = (tabs, address) =>
-  address === '' || tabs.matches.some(({ key }) => key === address) ? tabs
+  address === '' || address === 'live' || tabs.matches.some(({ key }) => key === address) ? tabs
     : address === 'history' ? { ...tabs, hasHistory: true }
       : { ...tabs, matches: [...tabs.matches, { key: address, playerId: null, seconds: {} }] }
 
@@ -44,9 +44,13 @@ export const withPlace = (tabs, address, { playerId, seconds }) =>
 
 const toTitle = row => !row ? 'Match' : row.result === 'unknown' ? row.champion : `${row.champion}, ${resultTexts[row.result]}`
 
-/** What the row of tabs shows. The list of games is empty while its drive is not connected, so a game that is not in it is only not shown. */
-export const toShownTabs = ({ hasHistory, matches }, rows, address) => [
+/**
+ * What the row of tabs shows. The list of games is empty while its drive is not connected, so a game that is not in it is only not shown.
+ * The tab of the running game is there while a game runs, and while it is the open one.
+ */
+export const toShownTabs = ({ hasHistory, matches }, rows, address, isLive = false) => [
   { address: '', title: 'Profile', canClose: false },
+  ...(isLive || address === 'live' ? [{ address: 'live', title: 'Live', canClose: false }] : []),
   ...(hasHistory ? [{ address: 'history', title: 'Match history', canClose: true }] : []),
   ...matches
     .map(({ key }) => ({ key, row: rows.find(row => row.key === key) }))

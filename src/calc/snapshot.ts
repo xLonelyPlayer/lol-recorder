@@ -21,11 +21,11 @@ const list = (value: unknown): readonly unknown[] => Array.isArray(value) ? valu
 const number = (value: unknown): number => typeof value === 'number' ? value : 0
 const text = (value: unknown): string => typeof value === 'string' ? value : ''
 
-const namesOf = (player: Fields): readonly string[] =>
+export const namesOf = (player: Fields): readonly string[] =>
   [...new Set([player['riotId'], player['riotIdGameName'], player['summonerName']].map(text).filter(name => name !== ''))]
 
 /** "game_character_displayname_Taliyah" for most champions, but the name of Seraphine ends in "_Name". */
-const aliasOf = (player: Fields): string => text(player['rawChampionName']).split('_').findLast(part => part !== 'Name') ?? ''
+export const aliasOf = (player: Fields): string => text(player['rawChampionName']).split('_').findLast(part => part !== 'Name') ?? ''
 
 const isEvent = (value: unknown): value is GameEvent => {
   const event = fields(value)

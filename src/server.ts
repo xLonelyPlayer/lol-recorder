@@ -8,7 +8,8 @@ import { cutLength, withCutTimes } from './calc/clips.ts'
 import { describeDraft } from './calc/draft.ts'
 import { describeFights, type Fight } from './calc/fights.ts'
 import { championsByPlayer, type Names, type StoredMatch } from './calc/history.ts'
-import { describeMatch, iconKinds } from './calc/match.ts'
+import { describeLive } from './calc/live.ts'
+import { describeMatch, iconKinds, type IconKind } from './calc/match.ts'
 import { describeProfile } from './calc/profile.ts'
 import { parseRange } from './calc/range.ts'
 import { isRecordId, videoName } from './calc/record.ts'
@@ -19,19 +20,24 @@ import type { Store } from './io/store.ts'
 import type { Status } from './recorder.ts'
 import type { Storage } from './storage.ts'
 
-type Deps = { readonly store: Store; readonly storage: Storage; readonly settings: Settings; readonly allObjectives: () => boolean; readonly status: () => Status; readonly stop: () => void; readonly webDir?: string }
+type Deps = { readonly store: Store; readonly storage: Storage; readonly settings: Settings; readonly allObjectives: () => boolean; readonly status: () => Status; readonly stop: () => void; readonly webDir?: string
+  /** The last answer of the running game, null without one. */
+  readonly live?: () => unknown
+  /** Asks the League client for a picture that is not stored. */
+  readonly fetchIcon?: (kind: IconKind, id: number) => Promise<Uint8Array | null>
+}
 
 const defaultWebDir = join(import.meta.dirname, '..', 'web')
 /** Only these files are served, so a path can never lead out of the folder. */
 const pageFiles: ReadonlyMap<string, readonly [file: string, type: string]> = new Map<string, readonly [string, string]>([
   ['/', ['index.html', 'text/html; charset=utf-8']],
-  ...['app', 'casts', 'elements', 'fights', 'games', 'match', 'periods', 'profile', 'settings', 'tabs', 'tooltip', 'video'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']] as const),
+  ...['app', 'casts', 'elements', 'fights', 'games', 'live', 'match', 'periods', 'profile', 'settings', 'tabs', 'tooltip', 'video'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']] as const),
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/icon.ico', ['icon.ico', 'image/x-icon']],
 ])
 const maxBodyBytes = 1000
 
-const send = (response: ServerResponse, status: number, body: string | Buffer, type = 'text/plain; charset=utf-8'): void => {
+const send = (response: ServerResponse, status: number, body: string | Uint8Array, type = 'text/plain; charset=utf-8'): void => {
   response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(body)
 }
 const sendJson = (response: ServerResponse, value: unknown): void => send(response, 200, JSON.stringify(value), 'application/json')
@@ -78,7 +84,7 @@ const sendVideo = async (request: IncomingMessage, response: ServerResponse, pat
 }
 
 /** Page and data for the browser on this PC. The caller must listen on 127.0.0.1 only. */
-export const createPageServer = ({ store, storage, settings, allObjectives, status, stop, webDir = defaultWebDir }: Deps): Server => {
+export const createPageServer = ({ store, storage, settings, allObjectives, status, stop, webDir = defaultWebDir, live = () => null, fetchIcon = async () => null }: Deps): Server => {
   // Read once, like the code of the recorder. A newer page would not fit an older recorder that still runs.
   const page = new Map([...pageFiles].map(([path, [file, type]]) => [path, { content: readFileSync(join(webDir, file)), type }]))
 
@@ -152,6 +158,7 @@ export const createPageServer = ({ store, storage, settings, allObjectives, stat
     if (path === '/api/status') return sendJson(response, status())
     if (path === '/api/settings') return sendJson(response, await storage.describe())
     if (path === '/api/games') return sendJson(response, await readRows(store))
+    if (path === '/api/live') return sendJson(response, describeLive(live(), await readNames(store), await readThings(store)))
     if (path === '/api/profile') {
       const [saved, matches, rows, names] = await Promise.all([store.readProfile(), store.readMatches(), readRows(store), readNames(store)])
       return sendJson(response, describeProfile(saved, matches, rows, names))
@@ -163,7 +170,7 @@ export const createPageServer = ({ store, storage, settings, allObjectives, stat
     const [, iconKind, iconId] = /^\/assets\/(\w+)\/(\d+)\.png$/.exec(path) ?? []
     const kind = iconKinds.find(known => known === iconKind)
     if (kind) {
-      const icon = await store.readAsset(iconFile(kind, Number(iconId)))
+      const icon = await store.readAsset(iconFile(kind, Number(iconId))) ?? await fetchIcon(kind, Number(iconId))
       return icon ? send(response, 200, icon, 'image/png') : send(response, 404, 'No such icon')
     }
     const [, pictureKind, pictureId] = /^\/assets\/([\w-]+)\/(\d+)\.jpg$/.exec(path) ?? []

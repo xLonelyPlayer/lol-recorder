@@ -15,7 +15,7 @@ const { id } = emptyRecord
 type Options = { readonly method?: string; readonly headers?: Record<string, string>; readonly body?: string }
 type Answer = { readonly status: number; readonly headers: IncomingHttpHeaders; readonly body: Buffer }
 
-const setUp = async (t: TestContext, webDir?: string) => {
+const setUp = async (t: TestContext, webDir?: string, game: Partial<Pick<Parameters<typeof createPageServer>[0], 'live' | 'fetchIcon'>> = {}) => {
   const dataDir = await temporaryFolder(t)
   let current: StorageSettings = { recordingsDirs: [join(dataDir, 'games')], cleanupLimitBytes: 20e9, onlyEvents: false, allObjectives: false }
   const store = createStore(dataDir, () => current.recordingsDirs)
@@ -25,7 +25,7 @@ const setUp = async (t: TestContext, webDir?: string) => {
   const video = join(store.folder(id), 'video-1.mp4')
   await writeFile(video, Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 256)))
   const stops: string[] = []
-  const server = createPageServer({ webDir, stop: () => { stops.push('stop') }, store, storage, settings: { ...defaults, dataDir, recordingsDirs: current.recordingsDirs, obsDir: '', obsPassword: 'secret' }, status: () => ({ phase: 'idle', warnings: ['a warning'] }), allObjectives: () => current.allObjectives })
+  const server = createPageServer({ ...game, webDir, stop: () => { stops.push('stop') }, store, storage, settings: { ...defaults, dataDir, recordingsDirs: current.recordingsDirs, obsDir: '', obsPassword: 'secret' }, status: () => ({ phase: 'idle', warnings: ['a warning'] }), allObjectives: () => current.allObjectives })
   await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready))
   t.after(() => { server.closeAllConnections(); server.close() })
   const { port } = server.address() as AddressInfo
@@ -44,13 +44,28 @@ const setUp = async (t: TestContext, webDir?: string) => {
 
 test('page files are served, nothing else', async t => {
   const { ask } = await setUp(t)
-  for (const [path, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/tabs.js', 'text/javascript'], ['/games.js', 'text/javascript'], ['/profile.js', 'text/javascript'], ['/style.css', 'text/css'], ['/icon.ico', 'image/x-icon']] as const) {
+  for (const [path, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/tabs.js', 'text/javascript'], ['/live.js', 'text/javascript'], ['/games.js', 'text/javascript'], ['/profile.js', 'text/javascript'], ['/style.css', 'text/css'], ['/icon.ico', 'image/x-icon']] as const) {
     const answer = await ask(path)
     assert.equal(answer.status, 200, path)
     assert.ok(answer.headers['content-type']?.startsWith(type), path)
     assert.match(String(answer.headers['content-security-policy']), /default-src 'self'/)
   }
   for (const path of ['/config.json', '/../config.json', '/..%2fconfig.json', '/src/main.ts', '/x']) assert.equal((await ask(path)).status, 404, path)
+})
+
+test('the running game, and null without one', async t => {
+  assert.equal(await (await setUp(t)).json('/api/live'), null)
+  const body = { activePlayer: { riotId: 'Tester#TAG' }, allPlayers: [{ riotId: 'Tester#TAG', team: 'ORDER', level: 3 }], gameData: { gameMode: 'CLASSIC', gameTime: 61 } }
+  const live = await (await setUp(t, undefined, { live: () => body })).json('/api/live')
+  assert.deepEqual([live.gameTimeSeconds, live.teams[0].players[0].level], [61, 3])
+})
+
+test('a picture that is not stored is asked for once more', async t => {
+  const asked: string[] = []
+  const { ask } = await setUp(t, undefined, { fetchIcon: async (kind, id) => { asked.push(`${kind} ${id}`); return id === 7 ? Buffer.from('png') : null } })
+  assert.equal((await ask('/assets/item/7.png')).body.toString(), 'png')
+  assert.equal((await ask('/assets/item/8.png')).status, 404)
+  assert.deepEqual(asked, ['item 7', 'item 8'])
 })
 
 test('status, list and one game', async t => {
@@ -207,7 +222,7 @@ test('the page always fits the running recorder, also when its files change on d
 
 test('every file that the page loads is served', async t => {
   const { ask } = await setUp(t)
-  const scripts = ['app.js', 'casts.js', 'elements.js', 'fights.js', 'games.js', 'match.js', 'periods.js', 'profile.js', 'settings.js', 'tabs.js', 'tooltip.js', 'video.js']
+  const scripts = ['app.js', 'casts.js', 'elements.js', 'fights.js', 'games.js', 'live.js', 'match.js', 'periods.js', 'profile.js', 'settings.js', 'tabs.js', 'tooltip.js', 'video.js']
   for (const script of scripts) {
     const { status, body } = await ask(`/${script}`)
     assert.equal(status, 200, script)
