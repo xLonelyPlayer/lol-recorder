@@ -39,6 +39,14 @@ test('remembers the player and the position of each video in a match', () => {
   assert.deepEqual(withPlace(tabs, 'x', place), tabs)
 })
 
+test('the running game has a tab while it runs and while it is open, and never a tab of a match', () => {
+  const addresses = (address: string, isLive?: boolean) => toShownTabs(noTabs, rows, address, isLive).map((tab: { address: string }) => tab.address)
+  assert.deepEqual(addresses('', true), ['', 'live'])
+  assert.deepEqual(addresses('live'), ['', 'live'])
+  assert.deepEqual(addresses(''), [''])
+  assert.equal(withTab(noTabs, 'live'), noTabs)
+})
+
 test('titles, and what can be closed', () => assert.deepEqual(toShownTabs(tabs, rows, ''), [
   { address: '', title: 'Profile', canClose: false },
   { address: 'history', title: 'Match history', canClose: true },

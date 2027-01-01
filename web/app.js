@@ -1,8 +1,10 @@
 import { $, element, fetchJson } from './elements.js'
 import { clearGames, showGames, startFilters } from './games.js'
+import { createLive } from './live.js'
 import { createMatch } from './match.js'
 import { createProfile } from './profile.js'
 import { openSettings } from './settings.js'
+import { tooltip } from './tooltip.js'
 import { afterClosing, parseTabs, toShownTabs, withoutTab, withPlace, withTab } from './tabs.js'
 import { createRecording, moveVideo, readSeconds, showCasts, updateMarks } from './video.js'
 
@@ -11,7 +13,7 @@ import { createRecording, moveVideo, readSeconds, showCasts, updateMarks } from 
 const phaseTexts = { idle: 'Waiting for League', clientOpen: 'Ready to record', recording: 'Recording', finishing: 'Saving the recording' }
 
 const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-const viewOf = address => address === '' ? 'profile' : address === 'history' ? 'history' : 'match'
+const viewOf = address => address === '' ? 'profile' : address === 'live' ? 'live' : address === 'history' ? 'history' : 'match'
 
 // --- State ---
 
@@ -26,6 +28,10 @@ let profile = null
 let shown = null
 /** Whether the card has large graphs and the texts of the runes, for all matches. Not saved, so the window always opens with the short card. */
 let isExpanded = false
+/** What the recorder does, as it said last. Null before the first answer and while it does not answer. */
+let lastPhase = null
+
+const shownTabsNow = () => toShownTabs(tabs, games, current, lastPhase === 'recording')
 
 const keepTabs = next => {
   tabs = next
@@ -35,7 +41,7 @@ const keepTabs = next => {
 // --- Tabs ---
 
 const closeTab = address => {
-  const next = afterClosing(toShownTabs(tabs, games, current), address)
+  const next = afterClosing(shownTabsNow(), address)
   keepTabs(withoutTab(tabs, address))
   if (address === current) location.hash = next
   showView()
@@ -62,7 +68,7 @@ const createTab = ({ address, title, canClose }) => {
 
 let shownTabs = ''
 const showTabs = () => {
-  const all = toShownTabs(tabs, games, current)
+  const all = shownTabsNow()
   const next = JSON.stringify([all, current])
   if (next === shownTabs) return
   shownTabs = next
@@ -133,6 +139,13 @@ const showGame = async () => {
   }
 }
 
+/** Once a second while the tab is open. The box of an item stays open, because drawing again would close it. */
+const showLive = async () => {
+  const live = await fetchJson('/api/live')
+  if (current !== 'live' || tooltip.matches(':popover-open')) return
+  $('live-view').replaceChildren(...createLive(live))
+}
+
 const rememberPlace = () => {
   if (current === 'history') historyTop = $('history-view').scrollTop
   if (shown) keepTabs(withPlace(tabs, current, { playerId: shown.playerId, seconds: readSeconds() }))
@@ -142,7 +155,7 @@ const rememberPlace = () => {
 const emptyViews = () => {
   shown = null
   clearGames()
-  for (const id of ['profile-view', 'match', 'recording']) $(id).replaceChildren()
+  for (const id of ['profile-view', 'live-view', 'match', 'recording']) $(id).replaceChildren()
 }
 
 const refreshGames = async () => {
@@ -161,10 +174,12 @@ const showView = () => {
   const view = viewOf(address)
   $('views').dataset.view = view
   $('profile-view').hidden = view !== 'profile'
+  $('live-view').hidden = view !== 'live'
   $('history-view').hidden = view !== 'history'
   $('match').hidden = $('recording').hidden = view !== 'match'
   showTabs()
   if (view === 'match') return showGame()
+  if (view === 'live') return showLive().catch(() => undefined)
   // An earlier profile stays on the page when the new one does not come.
   if (view === 'profile') return showProfile().catch(error => { if (current === '' && !profile) showProblem(`Could not open the profile: ${error.message}`) })
   showGames(games)
@@ -179,7 +194,6 @@ const isRunning = () => shown?.game.finished === false
 const hasDamage = ({ kind, fight }) => fight || !['kill', 'death', 'assist'].includes(kind)
 const isIncomplete = () => shown?.game.finished === true && !(shown.game.match?.timesMs.length && shown.game.bookmarks.every(({ tags }) => tags.every(hasDamage)))
 
-let lastPhase = null
 const refreshStatus = async () => {
   try {
     const { phase, warnings } = await fetchJson('/api/status')
@@ -188,13 +202,17 @@ const refreshStatus = async () => {
     $('status').textContent = $('status').title = phaseTexts[phase]
     $('status').dataset.phase = phase
     if ($('warnings').textContent !== warnings.join('')) $('warnings').replaceChildren(...warnings.map(text => element('li', {}, text)))
-    if (phase !== lastPhase) {
+    const before = lastPhase
+    lastPhase = phase
+    if (phase !== before) {
+      // A game started or ended. The tab of the running game opens and closes by itself, unless a match is open.
+      if (phase === 'recording' && viewOf(current ?? location.hash.slice(1)) !== 'match') location.hash = 'live'
+      if (before === 'recording' && current === 'live') location.hash = ''
       await refreshGames()
       // OBS rewrites the file when the recording ends, so the opened video is no longer valid.
       if (isRunning()) await showGame()
       if (current === '') await showProfile()
     }
-    lastPhase = phase
   } catch {
     $('status').textContent = $('status').title = 'Not running'
     $('offline').hidden = false
@@ -234,4 +252,5 @@ startFilters()
 await refreshStatus()
 await showView()
 setInterval(refreshStatus, 5000)
+setInterval(() => { if (current === 'live') showLive().catch(() => undefined) }, 1000)
 setInterval(() => refreshHistory().catch(() => undefined), 60000)

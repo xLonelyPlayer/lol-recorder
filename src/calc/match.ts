@@ -13,7 +13,7 @@ export type IconKind = typeof iconKinds[number]
 export type Icon = { readonly kind: IconKind; readonly id: number; readonly path: string }
 
 /** What the box beside a picture shows. Price and cooldown are 0 for things that have none. */
-type Described = { readonly id: number; readonly name: string; readonly price: number; readonly cooldownSeconds: number; readonly lines: readonly Line[] }
+export type Described = { readonly id: number; readonly name: string; readonly price: number; readonly cooldownSeconds: number; readonly lines: readonly Line[] }
 export type Rune = Described & { readonly values: readonly { readonly label: string; readonly value: string }[] }
 
 export type Player = {
@@ -73,7 +73,7 @@ const toThings = (value: unknown): ReadonlyMap<number, Thing> =>
     [number(id), { name: String(name), iconPath: String(iconPath), markup: String(longDesc ?? description ?? ''), price: number(priceTotal), cooldownSeconds: number(cooldown) }]))
 
 /** League removes things, so an old match can have some that are no longer known. */
-const describe = (kind: string, id: number, thing: Thing | undefined): Described =>
+export const describe = (kind: string, id: number, thing: Thing | undefined): Described =>
   ({ id, name: thing?.name ?? `${kind} ${id}`, price: thing?.price ?? 0, cooldownSeconds: thing?.cooldownSeconds ?? 0, lines: parseMarkup(thing?.markup ?? '') })
 
 const variablesOf = (text: string): readonly string[] => text.match(/@eogvar\d@/g) ?? []
@@ -115,6 +115,11 @@ const fillText = (text: string, values: readonly number[]): { readonly label: st
   const split = filled.indexOf(': ')
   return { label: filled.slice(0, Math.max(0, split)), value: split < 0 ? filled : filled.slice(split + 2) }
 }
+
+/** Where the League client has a picture. Null for a thing that it does not know. */
+export const iconPathOf = (kind: IconKind, id: number, things: Things): string | null => kind === 'champion'
+  ? `/lol-game-data/assets/v1/champion-icons/${id}.png`
+  : things[`${kind}s`].get(id)?.iconPath ?? null
 
 /** Every picture that the stored games show, each one once. */
 export const iconsOf = (stored: readonly StoredMatch[], recordedChampionIds: readonly number[], things: Things): readonly Icon[] => {

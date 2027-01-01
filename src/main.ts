@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { createHistory } from './history.ts'
+import { createHistory, fetchIcon } from './history.ts'
 import { createCapture } from './io/capture.ts'
 import { createClient } from './io/client.ts'
 import { createGame } from './io/game.ts'
@@ -55,7 +55,7 @@ const showWindow = async (): Promise<void> => {
 
 // The port also makes sure that only one recorder runs. A second one must not reach the loop below: with other folders it would not know the game that is being recorded, and stop it.
 try {
-  await once(createPageServer({ store, storage, settings, allObjectives: () => current.allObjectives, status, stop: () => stopping.abort() }).listen(settings.pagePort, '127.0.0.1'), 'listening')
+  await once(createPageServer({ store, storage, settings, allObjectives: () => current.allObjectives, status, stop: () => stopping.abort(), live: recorder.live, fetchIcon: (kind, id) => fetchIcon(client, store, kind, id) }).listen(settings.pagePort, '127.0.0.1'), 'listening')
 } catch (error) {
   if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
   console.log(`The recorder is already running: ${pageUrl}`)
