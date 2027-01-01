@@ -279,6 +279,18 @@ td small { font-size: .8125rem; color: var(--quiet); }
   th, td { padding-inline: .35rem; }
 }
 
+/* Champion select */
+.draft { margin-bottom: 1.25rem; padding: 0 .5rem; }
+.draft h2 { margin-bottom: .35rem; font-size: 1rem; }
+.draft dl { display: flex; flex-wrap: wrap; gap: .75rem 2rem; }
+.draft dt { margin-bottom: .25rem; font-size: .8125rem; color: var(--quiet); }
+.draft dd { margin: 0; }
+.draft ol { display: flex; flex-wrap: wrap; gap: .35rem; }
+.draft li { display: grid; justify-items: center; padding-bottom: .2rem; border-bottom: 3px solid var(--good); font-variant-numeric: tabular-nums; }
+.draft li[data-team="enemy"] { border-color: var(--bad); }
+.draft li[data-me] { border-color: var(--gold); }
+.draft li .picture { width: 2.25rem; height: 2.25rem; }
+
 /* Recording */
 aside { padding: 1.25rem 1rem 1.25rem; background: #1a2d33; }
 aside h2 { margin: 1rem 0 .5rem; }

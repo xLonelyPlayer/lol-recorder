@@ -10,6 +10,7 @@ All endpoints answer with status 200: current summoner, gameflow session, champi
 - A remake has `gameEndedInEarlySurrender: true` in the player's statistics, confirmed with a real one. `win` is false and `endOfGameResult` is still `GameComplete`. The match was in the list within a few minutes.
 - Queue names are in Portuguese, for example "Ranqueada Solo/Duo". Champions have a language-independent `alias`.
 - In champion select, `gameData.gameId` is 0.
+- **Champion select has the ID of its game** (2026-12-30, one ranked game): `/lol-champ-select/v1/session` has the final `gameId`, while the gameflow session still had the ID of the game before. `actions` has all bans and picks in order, also those of the enemy team. A ban that was not used has champion -1. The answer also contains a chat login and hidden player IDs, so only the turns are stored.
 - During a game, the session phase is `InProgress` and `gameData.gameId` is set. **After the game the old ID stays**, even in the lobby and in matchmaking. So the ID counts only in the phases `GameStart`, `InProgress` and `Reconnect`.
 
 ### Live game API, one ranked game (2026-12-28, 1,756 polls)

@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { isRecordId, isVideoName } from '../calc/record.ts'
 import { withDefaults } from '../calc/settings.ts'
 import type { StorageSettings } from '../calc/storage.ts'
+import type { Draft } from '../calc/draft.ts'
 import type { StoredMatch } from '../calc/history.ts'
 import type { SavedProfile } from '../calc/profile.ts'
 import { defaults, type Settings } from '../data/defaults.ts'
@@ -38,6 +39,9 @@ export type Store = {
   readDamage(gameId: number): Promise<unknown | null>
   saveDamage(gameId: number, timeline: unknown): Promise<void>
   listDamage(): Promise<ReadonlySet<number>>
+  /** Bans and picks of the champion select before a game. Null when it was not recorded. */
+  readDraft(gameId: number): Promise<Draft | null>
+  saveDraft(draft: Draft): Promise<void>
   /** What the League client said about the account that was signed in last. Null when it is not there yet. */
   readProfile(): Promise<SavedProfile | null>
   saveProfile(profile: SavedProfile): Promise<void>
@@ -98,6 +102,7 @@ export const createStore = (dataDir: string, recordingsDirs: () => readonly stri
   const matchesDir = join(dataDir, 'matches')
   const timelines = createGameFiles(join(dataDir, 'timelines'))
   const damage = createGameFiles(join(dataDir, 'damage'))
+  const drafts = createGameFiles(join(dataDir, 'drafts'))
   const assetsDir = join(dataDir, 'assets')
   const profileFile = join(dataDir, 'profile.json')
   const queues = new Map<string, Promise<unknown>>()
@@ -193,6 +198,8 @@ export const createStore = (dataDir: string, recordingsDirs: () => readonly stri
     readDamage: damage.read,
     saveDamage: damage.save,
     listDamage: damage.list,
+    readDraft: async gameId => await drafts.read(gameId) as Draft | null,
+    saveDraft: draft => drafts.save(draft.gameId, draft),
     readProfile: () => readFile(profileFile, 'utf8').then(JSON.parse).catch(() => null),
     saveProfile: async profile => {
       await mkdir(dataDir, { recursive: true })

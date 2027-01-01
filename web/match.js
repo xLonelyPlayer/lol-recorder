@@ -191,15 +191,40 @@ const createTeam = (team, row, isMine, selectedId, onSelect) => {
     })))
 }
 
+const createTurn = ({ champion, isMyTeam, isMe }, number) => {
+  const team = isMyTeam ? 'your team' : 'enemy team'
+  const name = champion?.name ?? 'No ban'
+  const turn = element('li', { title: `${name}, ${isMe ? 'you' : team}` },
+    // A missing ban has no picture that could carry the name.
+    champion ? createPicture('champion', champion) : element('span', { className: 'picture champion', role: 'img', ariaLabel: name }),
+    ...(number ? [element('small', {}, String(number))] : []))
+  turn.dataset.team = isMyTeam ? 'mine' : 'enemy'
+  if (isMe) turn.dataset.me = ''
+  return turn
+}
+
+/** Bans of both teams and the picks in their order. Earlier matches have only the bans, and some modes have neither. */
+const createDraft = draft => {
+  const bans = isMyTeam => draft.filter(turn => turn.type === 'ban' && turn.isMyTeam === isMyTeam)
+  const picks = draft.filter(turn => turn.type === 'pick')
+  const groups = [['Your bans', bans(true)], ['Enemy bans', bans(false)], ['Pick order', picks]].filter(([, turns]) => turns.length > 0)
+  return groups.length === 0 ? [] : [element('section', { className: 'draft' },
+    element('h2', {}, 'Champion select'),
+    element('dl', {}, ...groups.map(([name, turns]) => element('div', {},
+      element('dt', {}, name),
+      element('dd', {}, element('ol', {}, ...turns.map((turn, i) => createTurn(turn, turns === picks ? i + 1 : null))))))))]
+}
+
 /** The whole middle of the page. `selectedId` is the player in the card, null for me. */
-export const createMatch = ({ row, match }, { selectedId, isExpanded }, { onSelect, onExpand }) => {
+export const createMatch = ({ row, match, draft }, { selectedId, isExpanded }, { onSelect, onExpand }) => {
   if (!match) {
     return [element('section', { className: 'card' },
       createPicture('champion', { id: row.championId, name: row.champion }),
       element('div', { className: 'who' },
         element('h1', {}, row.champion),
         element('p', {}, `${toClock(row.durationSeconds * 1000)}, ${row.queue}, ${toDate(row.startedAt)}`))),
-    element('p', { className: 'quiet' }, 'No match data yet. League sends it about two minutes after a game, and only while the League client is open.')]
+    element('p', { className: 'quiet' }, 'No match data yet. League sends it about two minutes after a game, and only while the League client is open.'),
+    ...createDraft(draft)]
   }
   const players = match.teams.flatMap(team => team.players)
   const me = players.find(player => player.isMe)
@@ -219,6 +244,7 @@ export const createMatch = ({ row, match }, { selectedId, isExpanded }, { onSele
       ...(player.runes.length > 0 ? [(isExpanded ? createRuneList : createRunes)(player)] : []),
     ]),
     ...teams.map(team => createTeam(team, row, me !== undefined && team === teamOf(me), player.id, onSelect)),
+    ...createDraft(draft),
     ...(players.some(known => known.runes.length > 0) ? [createRuneTable(teams, player.id, onSelect)] : []),
     tooltip,
   ]

@@ -119,9 +119,10 @@ const fillText = (text: string, values: readonly number[]): { readonly label: st
 /** Every picture that the stored games show, each one once. */
 export const iconsOf = (stored: readonly StoredMatch[], recordedChampionIds: readonly number[], things: Things): readonly Icon[] => {
   const participants = stored.flatMap(({ match }) => list(fields(match)['participants']))
+  const bans = stored.flatMap(({ match }) => list(fields(match)['teams'])).flatMap(team => list(team['bans']))
   const known = (kind: IconKind, ids: readonly number[], from: ReadonlyMap<number, Thing>): readonly Icon[] =>
     [...new Set(ids)].flatMap(id => from.has(id) ? [{ kind, id, path: from.get(id)!.iconPath }] : [])
-  const championIds = new Set([...recordedChampionIds, ...participants.map(participant => number(participant['championId']))])
+  const championIds = new Set([...recordedChampionIds, ...[...participants, ...bans].map(({ championId }) => number(championId)).filter(id => id > 0)])
   return [
     ...[...championIds].map(id => ({ kind: 'champion' as const, id, path: `/lol-game-data/assets/v1/champion-icons/${id}.png` })),
     ...known('item', participants.flatMap(itemIdsOf), things.items),
